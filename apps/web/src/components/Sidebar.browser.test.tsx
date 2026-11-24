@@ -30,7 +30,9 @@ import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { readLocalApi } from "../localApi";
+import { useThreadFoldersStore } from "../threadFoldersStore";
 import type { Project } from "../types";
+import { FolderNameDialogHost } from "./FolderNameDialog";
 import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
@@ -438,6 +440,97 @@ describe("sidebar thread click", () => {
     expect(navigate).toHaveBeenCalledWith(
       expect.objectContaining({ params: expect.objectContaining({ threadId: "thread-1" }) }),
     );
+  });
+});
+
+describe("sidebar folders in projects", () => {
+  it("creates a folder under the chosen project and lets that project's thread move into it", async () => {
+    using stack = new DisposableStack();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    const settings = getClientSettings();
+    const folders = useThreadFoldersStore.getState();
+    stack.defer(() => __setClientSettingsForTests(settings));
+    stack.defer(() => useThreadFoldersStore.setState(folders, true));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+    useThreadFoldersStore.setState({ folders: [], folderByThread: {} });
+    folders.createFolder("Personal");
+    const active = project("project-with-folders");
+    const thread = threadShell(active.id, 0);
+    const threadRef = scopeThreadRef(thread.environmentId, thread.id);
+    vi.mocked(useProjects).mockReturnValue([active]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([thread]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: thread,
+      defaultProjectRef: scopeProjectRef(active.environmentId, active.id),
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: threadRef,
+    });
+    const show = vi.fn().mockResolvedValueOnce("new-folder");
+    vi.mocked(readLocalApi).mockReturnValue({ contextMenu: { show } } as unknown as LocalApi);
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        <FolderNameDialogHost />
+      </SidebarProvider>,
+    );
+
+    const projectRow = screen
+      .getByTestId("sidebar-project-folder")
+      .getByRole("button", {
+        name: /project-with-folders/,
+      })
+      .first();
+    await userEvent.click(projectRow, { button: "right" });
+    expect(show.mock.calls[0]?.[0]).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: "new-folder" })]),
+    );
+    const dialog = screen.getByRole("dialog", { name: "New folder" });
+    await expect.element(dialog).toBeVisible();
+    await userEvent.fill(dialog.getByRole("textbox", { name: "Name" }), "Automations");
+    await userEvent.click(dialog.getByRole("button", { name: "Create", exact: true }));
+
+    const scopeRow = projectRow.element().getAttribute("data-sidebar-row")!;
+    const folderRow = screen.getByRole("button", { name: "Automations", exact: true });
+    await expect.element(folderRow).toHaveAttribute("data-sidebar-parent", scopeRow);
+    await expect
+      .element(screen.getByRole("button", { name: "Personal", exact: true }))
+      .not.toHaveAttribute("data-sidebar-parent");
+    const [created] = useThreadFoldersStore
+      .getState()
+      .folders.filter((folder) => folder.name === "Automations");
+    show.mockResolvedValueOnce(`folder:${created!.id}`);
+    const threadRow = screen.getByTestId("sidebar-row-folder").filter({ hasText: thread.title });
+    await userEvent.click(threadRow, { button: "right" });
+    expect(show.mock.calls[1]?.[0]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          label: "Move to folder",
+          children: expect.arrayContaining([
+            expect.objectContaining({
+              id: "folder-project",
+              children: expect.arrayContaining([expect.objectContaining({ label: "Automations" })]),
+            }),
+          ]),
+        }),
+      ]),
+    );
+    await expect
+      .element(threadRow)
+      .toHaveAttribute(
+        "data-sidebar-parent",
+        folderRow.element().getAttribute("data-sidebar-row")!,
+      );
+
+    await userEvent.click(projectRow);
+    await expect.element(folderRow).not.toBeInTheDocument();
+    await expect.element(threadRow).toHaveAttribute("data-sidebar-parent", scopeRow);
   });
 });
 

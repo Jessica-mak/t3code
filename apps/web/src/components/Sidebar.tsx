@@ -1286,6 +1286,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const target = entry?.targetProject ?? group;
     void handleNewThread(scopeProjectRef(target.environmentId, target.id));
   });
+  const expandFolderProject = (projectKey: string) => {
+    const group = projectGroupByScopeKey.get(projectKey);
+    if (group)
+      useUiStateStore.getState().setProjectExpanded(sidebarFolderExpansionKeys(group), true);
+  };
+  const createSidebarFolder = async (projectKey?: string) => {
+    const name = await requestFolderName("create");
+    if (name === null) return null;
+    if (projectKey !== undefined) expandFolderProject(projectKey);
+    return useThreadFoldersStore.getState().createFolder(name, projectKey);
+  };
   const handleProjectFolderContextMenu = useStableCallback(
     (
       group: SidebarProjectSnapshot,
@@ -1299,6 +1310,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           api.contextMenu.show(
             [
               { id: "new-thread", label: gt("New thread") },
+              { id: "new-folder", label: gt("New folder…") },
               { id: "copy-path", label: gt("Copy path") },
               ...(canPinProject(group)
                 ? [
@@ -1321,6 +1333,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "copy-path":
             copyPathToClipboard(group.workspaceRoot, { path: group.workspaceRoot });
             return;
+          case "new-folder":
+            await createSidebarFolder(group.projectKey);
+            return;
           case "pin":
           case "unpin":
             setProjectGroupPinned(group, clicked.value === "pin");
@@ -1332,6 +1347,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       })();
     },
   );
+
+  const userFolders = useThreadFoldersStore((state) => state.folders);
+  const folderByThread = useThreadFoldersStore((state) => state.folderByThread);
+  const toggleUserFolder = useThreadFoldersStore((state) => state.toggleFolder);
+  const userFoldersByProjectKey = new Map<string, ThreadFolder[]>();
+  for (const folder of userFolders) {
+    if (folder.projectKey === undefined) continue;
+    const existing = userFoldersByProjectKey.get(folder.projectKey);
+    if (existing) existing.push(folder);
+    else userFoldersByProjectKey.set(folder.projectKey, [folder]);
+  }
 
   const {
     workingShelfEnabled,
@@ -1386,8 +1412,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : scopedProjectGroups
       : null,
     keepEmptyFolders: (group) =>
-      scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+      scopedProjectGroups.length > 0 ||
+      (group.pinned && !group.archived) ||
+      userFoldersByProjectKey.has(group.projectKey),
   });
+
+  const rootUserFolders = userFolders.filter(
+    (folder) =>
+      projectFolders === null ||
+      folder.projectKey === undefined ||
+      !projectGroupByScopeKey.has(folder.projectKey),
+  );
+  const visibleUserFolderIds = new Set([
+    ...rootUserFolders.map((folder) => folder.id),
+    ...(projectFolders ?? []).flatMap(
+      ({ group }) =>
+        userFoldersByProjectKey.get(group.projectKey)?.map((folder) => folder.id) ?? [],
+    ),
+  ]);
+  const visibleUserFolderForThread = (threadKey: string) => {
+    const folderId = folderByThread[threadKey];
+    return folderId !== undefined && visibleUserFolderIds.has(folderId) ? folderId : undefined;
+  };
 
   // Ranked across environments as the palette ranks them, so one
   // environment's list does not sit above another's better matches; rows
@@ -2661,26 +2707,46 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
-  const userFolders = useThreadFoldersStore((state) => state.folders);
-  const folderByThread = useThreadFoldersStore((state) => state.folderByThread);
-  const toggleUserFolder = useThreadFoldersStore((state) => state.toggleFolder);
-  /** The thread menu's "Move to folder" submenu. */
-  const threadFolderMenuItem = (threadKey: string): ContextMenuItem<ThreadActionMenuId> => {
+  const threadFolderMenuItem = (
+    threadKey: string,
+    project: SidebarProjectSnapshot | null,
+  ): ContextMenuItem<ThreadActionMenuId> => {
     const current = folderByThread[threadKey] ?? null;
+    const folderChoices = (folders: ReadonlyArray<ThreadFolder>) =>
+      folders.map((folder) => ({
+        id: `folder:${folder.id}` as const,
+        label: folder.name,
+        checked: folder.id === current,
+      }));
+    const projectUserFolders = project
+      ? (userFoldersByProjectKey.get(project.projectKey) ?? [])
+      : [];
     return {
       id: "folder-new",
       label: gt("Move to folder"),
       separatorBefore: true,
       children: [
-        ...userFolders.map((folder) => ({
-          id: `folder:${folder.id}` as const,
-          label: folder.name,
-          checked: folder.id === current,
-        })),
+        ...folderChoices(rootUserFolders),
+        ...(project !== null && projectFolders !== null
+          ? [
+              {
+                id: "folder-project" as const,
+                label: project.displayName,
+                children: [
+                  ...folderChoices(projectUserFolders),
+                  {
+                    id: "folder-new-project" as const,
+                    label: gt("New folder…"),
+                    separatorBefore: projectUserFolders.length > 0,
+                  },
+                ],
+              },
+            ]
+          : []),
         {
           id: "folder-new" as const,
           label: gt("New folder…"),
-          separatorBefore: userFolders.length > 0,
+          separatorBefore: rootUserFolders.length > 0 || project !== null,
         },
         ...(current === null
           ? []
@@ -2692,19 +2758,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const applyThreadFolderAction = async (
     action: ThreadActionMenuId,
     threadKeys: ReadonlyArray<string>,
+    project: SidebarProjectSnapshot | null,
   ): Promise<boolean> => {
     const store = useThreadFoldersStore.getState();
     if (action === "folder-remove") {
       store.moveThreads(threadKeys, null);
       return true;
     }
-    if (action === "folder-new") {
-      const name = await requestFolderName("create");
-      if (name !== null) store.moveThreads(threadKeys, store.createFolder(name));
+    if (action === "folder-new" || action === "folder-new-project") {
+      const folderId = await createSidebarFolder(
+        action === "folder-new-project" ? project?.projectKey : undefined,
+      );
+      if (folderId !== null) store.moveThreads(threadKeys, folderId);
       return true;
     }
     if (action.startsWith("folder:")) {
-      store.moveThreads(threadKeys, action.slice("folder:".length));
+      const folderId = action.slice("folder:".length);
+      const folder = store.folders.find((entry) => entry.id === folderId);
+      if (folder?.projectKey !== undefined) expandFolderProject(folder.projectKey);
+      store.moveThreads(threadKeys, folderId);
       return true;
     }
     return false;
@@ -2739,8 +2811,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           }
           case "new": {
-            const name = await requestFolderName("create");
-            if (name !== null) store.createFolder(name);
+            await createSidebarFolder(folder.projectKey);
             return;
           }
           case "delete":
@@ -2838,13 +2909,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 titleRegeneration: configLoaded,
               },
               snoozePresets,
-            }).concat(threadFolderMenuItem(threadKey)),
+            }).concat(threadFolderMenuItem(threadKey, threadProjectGroup)),
             position,
             source,
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
-        if (await applyThreadFolderAction(clicked.value, [threadKey])) return;
+        if (await applyThreadFolderAction(clicked.value, [threadKey], threadProjectGroup)) return;
         if (threadActionRequiresOperate(clicked.value) && !checkThreadOperations([thread])) return;
         if (clicked.value?.startsWith("snooze:")) {
           const preset =
@@ -3596,6 +3667,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         section: SidebarSection,
                         // The tree row of the project folder this row sits in.
                         folderRow?: string,
+                        nestedFolder?: boolean,
                       ) => {
                         const threadKey = scopedThreadKey(
                           scopeThreadRef(thread.environmentId, thread.id),
@@ -3621,6 +3693,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             }
                             thread={thread}
                             variant={rowVariant}
+                            nestedFolder={nestedFolder ?? false}
                             navigationParent={
                               folderRow ??
                               (section === "working" ||
@@ -3725,33 +3798,48 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           onDraftContextMenu={handleDraftContextMenu}
                         />,
                       ];
-                      // Threads the user filed in a folder show under it, above everything else.
-                      for (const folder of userFolders) {
-                        const folderThreads = searchableThreads.filter(
-                          (thread) => folderByThread[threadShellKey(thread)] === folder.id,
-                        );
+                      const threadsByUserFolder = new Map<string, EnvironmentThreadShell[]>();
+                      for (const thread of searchableThreads) {
+                        const folderId = visibleUserFolderForThread(threadShellKey(thread));
+                        if (folderId === undefined) continue;
+                        const existing = threadsByUserFolder.get(folderId);
+                        if (existing) existing.push(thread);
+                        else threadsByUserFolder.set(folderId, [thread]);
+                      }
+                      const appendUserFolder = (folder: ThreadFolder, parentRow?: string) => {
+                        const folderThreads = threadsByUserFolder.get(folder.id) ?? EMPTY_THREADS;
                         items.push(
                           <SidebarUserFolderHeader
                             key={`user-folder:${folder.id}`}
                             folder={folder}
                             threadCount={folderThreads.length}
+                            parentRow={parentRow}
                             onToggle={toggleUserFolder}
                             onContextMenu={handleUserFolderContextMenu}
                           />,
                         );
-                        if (folder.collapsed) continue;
-                        for (const thread of folderThreads) {
+                        const threads = folder.collapsed
+                          ? parentRow === undefined
+                            ? EMPTY_THREADS
+                            : routeThreadOnly(folderThreads, routeRowThreadKey)
+                          : folderThreads;
+                        for (const thread of threads) {
                           items.push(
                             renderThreadRow(
                               thread,
                               sectionByThreadKey.get(threadShellKey(thread)) ?? "active",
                               sidebarUserFolderRowId(folder.id),
+                              parentRow !== undefined,
                             ),
                           );
                         }
-                      }
+                      };
+                      for (const folder of rootUserFolders) appendUserFolder(folder);
                       for (const item of sidebarListItems) {
-                        if (item.kind === "thread" && folderByThread[item.key] !== undefined) {
+                        if (
+                          item.kind === "thread" &&
+                          visibleUserFolderForThread(item.key) !== undefined
+                        ) {
                           continue;
                         }
                         if (item.kind === "thread") {
@@ -3762,6 +3850,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         }
                         if (projectFolders !== null && item.marker === "active-placeholder") {
                           for (const folder of projectFolders) {
+                            const parentRow = sidebarFolderRowId(folder.group.projectKey);
+                            const children =
+                              userFoldersByProjectKey.get(folder.group.projectKey) ?? [];
                             items.push(
                               <SidebarProjectFolderHeader
                                 key={`project-folder:${folder.group.projectKey}`}
@@ -3773,15 +3864,33 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 onContextMenu={handleProjectFolderContextMenu}
                               />,
                             );
+                            if (!folder.collapsed) {
+                              for (const child of children) appendUserFolder(child, parentRow);
+                            } else if (routeRowThreadKey !== null) {
+                              const assignedFolder = visibleUserFolderForThread(routeRowThreadKey);
+                              if (
+                                assignedFolder &&
+                                children.some((child) => child.id === assignedFolder)
+                              ) {
+                                const thread = routeThreadOnly(
+                                  threadsByUserFolder.get(assignedFolder) ?? EMPTY_THREADS,
+                                  routeRowThreadKey,
+                                )[0];
+                                if (thread) {
+                                  items.push(
+                                    renderThreadRow(
+                                      thread,
+                                      sectionByThreadKey.get(routeRowThreadKey) ?? "active",
+                                      parentRow,
+                                    ),
+                                  );
+                                }
+                              }
+                            }
                             for (const thread of folder.threads) {
-                              if (folderByThread[threadShellKey(thread)] !== undefined) continue;
-                              items.push(
-                                renderThreadRow(
-                                  thread,
-                                  "active",
-                                  sidebarFolderRowId(folder.group.projectKey),
-                                ),
-                              );
+                              if (visibleUserFolderForThread(threadShellKey(thread)) !== undefined)
+                                continue;
+                              items.push(renderThreadRow(thread, "active", parentRow));
                             }
                           }
                           continue;

@@ -63,4 +63,13 @@ describe("sanitizeThreadFolders", () => {
     expect(sanitizeThreadFolders(null)).toEqual({ folders: [], folderByThread: {} });
     expect(normalizeFolderName("  ")).toBeNull();
   });
+
+  it("preserves a project's folder alongside existing top-level folders", () => {
+    const root = store().createFolder("Personal");
+    const nested = store().createFolder("Automations", "project:work");
+    expect(sanitizeThreadFolders(store()).folders).toEqual([
+      { id: root, name: "Personal", collapsed: false },
+      { id: nested, name: "Automations", collapsed: false, projectKey: "project:work" },
+    ]);
+  });
 });

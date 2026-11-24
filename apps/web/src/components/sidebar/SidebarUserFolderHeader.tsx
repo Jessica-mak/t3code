@@ -18,6 +18,7 @@ export function sidebarUserFolderRowId(folderId: string) {
 export const SidebarUserFolderHeader = memo(function SidebarUserFolderHeader(props: {
   folder: ThreadFolder;
   threadCount: number;
+  parentRow?: string | undefined;
   onToggle: (folderId: string) => void;
   onContextMenu: (
     folder: ThreadFolder,
@@ -28,10 +29,14 @@ export const SidebarUserFolderHeader = memo(function SidebarUserFolderHeader(pro
   const { folder, threadCount } = props;
   const Icon = folder.collapsed ? FolderIcon : FolderOpenIcon;
   return (
-    <li data-testid="sidebar-user-folder" className="relative mt-2 list-none first:mt-0">
+    <li
+      data-testid="sidebar-user-folder"
+      className={cn("relative list-none", props.parentRow ? "ms-7" : "mt-2 first:mt-0")}
+    >
       <button
         type="button"
         data-sidebar-row={sidebarUserFolderRowId(folder.id)}
+        data-sidebar-parent={props.parentRow}
         aria-expanded={!folder.collapsed}
         onClick={() => props.onToggle(folder.id)}
         onContextMenu={(event) => {

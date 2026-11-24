@@ -9,13 +9,14 @@ export interface ThreadFolder {
   readonly id: string;
   readonly name: string;
   readonly collapsed: boolean;
+  readonly projectKey?: string;
 }
 
 export interface ThreadFoldersState {
   readonly folders: ReadonlyArray<ThreadFolder>;
   /** Thread key (`scopedThreadKey`) to the folder it sits in. */
   readonly folderByThread: Readonly<Record<string, string>>;
-  readonly createFolder: (name: string) => string;
+  readonly createFolder: (name: string, projectKey?: string) => string;
   readonly renameFolder: (id: string, name: string) => void;
   readonly toggleFolder: (id: string) => void;
   /** Deleting a folder puts its threads back where they were. */
@@ -36,10 +37,17 @@ export function sanitizeThreadFolders(
   const raw = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
   const folders = (Array.isArray(raw.folders) ? raw.folders : []).flatMap((folder: unknown) => {
     if (typeof folder !== "object" || folder === null) return [];
-    const { id, name, collapsed } = folder as Record<string, unknown>;
+    const { id, name, collapsed, projectKey } = folder as Record<string, unknown>;
     const normalized = typeof name === "string" ? normalizeFolderName(name) : null;
     if (typeof id !== "string" || id === "" || normalized === null) return [];
-    return [{ id, name: normalized, collapsed: collapsed === true }];
+    return [
+      {
+        id,
+        name: normalized,
+        collapsed: collapsed === true,
+        ...(typeof projectKey === "string" && projectKey !== "" ? { projectKey } : {}),
+      },
+    ];
   });
   const ids = new Set(folders.map((folder) => folder.id));
   const assignments =
@@ -58,12 +66,15 @@ export const useThreadFoldersStore = create<ThreadFoldersState>()(
     (set) => ({
       folders: [],
       folderByThread: {},
-      createFolder: (name) => {
+      createFolder: (name, projectKey) => {
         const id = randomUUID();
         const normalized = normalizeFolderName(name);
         if (normalized === null) return id;
         set((state) => ({
-          folders: [...state.folders, { id, name: normalized, collapsed: false }],
+          folders: [
+            ...state.folders,
+            { id, name: normalized, collapsed: false, ...(projectKey ? { projectKey } : {}) },
+          ],
         }));
         return id;
       },

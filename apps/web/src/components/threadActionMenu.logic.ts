@@ -33,6 +33,8 @@ export type ThreadActionMenuId =
   | "delete"
   | `folder:${string}`
   | "folder-new"
+  | "folder-new-project"
+  | "folder-project"
   | "folder-remove";
 
 export type DraftActionMenuId =

@@ -32,6 +32,7 @@ export type QaLedgerInput = typeof QaLedgerInput.Type;
 export const QaLedgerSummary = Schema.Struct({
   runId: Schema.NullOr(Schema.String),
   headSha: Schema.NullOr(Schema.String),
+  startedAt: Schema.optionalKey(IsoDateTime),
   updatedAt: IsoDateTime,
   counts: Schema.Record(QaLedgerStatus, NonNegativeInt),
 });

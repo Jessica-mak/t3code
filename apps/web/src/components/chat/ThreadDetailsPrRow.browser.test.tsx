@@ -52,7 +52,9 @@ vi.mock(import("~/state/entities"), async (importOriginal) => ({
 }));
 vi.mock(import("~/state/issues"), () => ({ useLinkedIssueDetail: () => null }));
 // The query mock below answers every query with one shape; PR happy has its own tests.
-vi.mock(import("./ThreadDetailsPrHappy"), () => ({ ThreadDetailsPrHappy: (() => null) as never }));
+vi.mock(import("./ThreadDetailsPrHappy"), () => ({
+  ThreadDetailsPrHappy: () => <div data-testid="pr-happy-test" />,
+}));
 
 const queryData = () => ({
   projectId: ProjectId.make("project"),
@@ -363,6 +365,47 @@ it.each([
   expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain(
     `using ${expected}`,
   );
+});
+
+it("shows PR Happy only in the Next Verse project, even when a normal chat links its PR", async () => {
+  await using screen = await setup();
+  const workProject = {
+    ...repositoryProject,
+    repositoryIdentity: {
+      ...repositoryProject.repositoryIdentity,
+      canonicalKey: "github.com/next-verse-ai/nv-fabric",
+      locator: {
+        ...repositoryProject.repositoryIdentity.locator,
+        remoteUrl: "https://github.com/Next-Verse-AI/nv-fabric.git",
+      },
+      owner: "Next-Verse-AI",
+      name: "nv-fabric",
+    },
+  };
+  state.projects = [workProject];
+  state.pullRequests = [
+    {
+      host: "github.com",
+      repository: "Next-Verse-AI/nv-fabric",
+      number: 1,
+      url: "https://github.com/Next-Verse-AI/nv-fabric/pull/1",
+      source: "manual",
+      linkedAt: "2026-10-30T00:00:00.000Z",
+      snapshot: null,
+      stack: null,
+    },
+  ];
+  const rerender = (project: EnvironmentProject | null) =>
+    act(async () => {
+      await screen.rerender(<ThreadDetailsThreadPrRows threadRef={threadRef} project={project} />);
+    });
+  await rerender(null);
+  expect(screen.container.textContent).toContain("Test PR");
+  expect(screen.container.querySelector('[data-testid="pr-happy-test"]')).toBeNull();
+  await rerender(repositoryProject);
+  expect(screen.container.querySelector('[data-testid="pr-happy-test"]')).toBeNull();
+  await rerender(workProject);
+  expect(screen.container.querySelector('[data-testid="pr-happy-test"]')).not.toBeNull();
 });
 
 it("names a linked pull request row by its kind, number and title, not its URL", async () => {

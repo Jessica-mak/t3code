@@ -8,6 +8,7 @@ import {
   type QaLedgerSummary,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -59,9 +60,12 @@ export function readQaLedger(
     const status = (item as { readonly status?: unknown } | null)?.status;
     if (typeof status === "string" && STATUSES.has(status)) counts[status as QaLedgerStatus] += 1;
   }
+  const start =
+    typeof record.started_at === "string" ? DateTime.make(record.started_at) : Option.none();
   return {
     runId: typeof record.run_id === "string" ? record.run_id : null,
     headSha: typeof record.head_sha === "string" && record.head_sha !== "" ? record.head_sha : null,
+    ...(Option.isSome(start) ? { startedAt: DateTime.formatIso(start.value) } : {}),
     updatedAt: candidate.modifiedAt,
     counts,
   };

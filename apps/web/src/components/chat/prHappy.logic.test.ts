@@ -3,7 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   formatRunClock,
-  summarizeBase,
+  latestConductorQaChecklist,
+  resolveQaChecklistCounts,
   summarizeChecks,
   summarizeConductorReview,
   summarizeQaLedger,
@@ -149,40 +150,54 @@ describe("summarizeQaLedger", () => {
   });
 });
 
+describe("Conductor QA checklist", () => {
+  const checklistComment = (size: number, part: number) =>
+    `## QA: ${size} things to test\n\n<!-- conductor-qa:run:revision:${part}/3 -->`;
+
+  it("uses the edited first part and ignores continuation parts and lookalikes", () => {
+    const first = bot(checklistComment(66, 1));
+    const newest = { ...first, editedAt: "2026-11-24T12:18:59Z" };
+    expect(
+      latestConductorQaChecklist([
+        newest,
+        bot(checklistComment(52, 1)),
+        bot(checklistComment(99, 2)),
+        comment("someone-else", checklistComment(100, 1)),
+      ]),
+    ).toEqual({ total: 66, editedAt: newest.editedAt, url: first.url });
+  });
+
+  it("includes unrecorded steps without undoing verdicts from a current run", () => {
+    const checklist = { total: 66, editedAt: "2026-11-24T12:18:59Z", url: null };
+    const ledger = {
+      runId: "run",
+      headSha: HEAD,
+      updatedAt: "2026-11-24T13:00:00Z",
+      counts: {
+        pass: 52,
+        not_run: 0,
+        waiting: 0,
+        blocked: 0,
+        fail: 0,
+        partial: 0,
+        out_of_scope: 2,
+      },
+    };
+    const current = resolveQaChecklistCounts(ledger, checklist)!;
+    expect(summarizeQaLedger(current.counts)).toEqual({
+      passed: 52,
+      total: 64,
+      state: "incomplete",
+    });
+    expect(resolveQaChecklistCounts(null, checklist)?.counts.not_run).toBe(66);
+    expect(resolveQaChecklistCounts(ledger, null)?.counts).toEqual(ledger.counts);
+  });
+});
+
 describe("formatRunClock", () => {
   it("counts minutes and seconds, adding hours past the first", () => {
     expect(formatRunClock(0)).toBe("0:00");
     expect(formatRunClock(247.9)).toBe("4:07");
     expect(formatRunClock(3723)).toBe("1:02:03");
-  });
-});
-
-describe("summarizeBase", () => {
-  const link = (number: number, state: "open" | "closed" | "merged") => ({
-    number,
-    url: `https://github.com/o/r/pull/${number}`,
-    state,
-    isDraft: false,
-    baseBranch: "development",
-  });
-
-  it("reads how far behind the base is", () => {
-    const status = { protectedBase: true, parent: null, children: [] };
-    expect(summarizeBase({ ...status, behindBy: 0 }).state).toBe("current");
-    expect(summarizeBase({ ...status, behindBy: 285 })).toMatchObject({
-      state: "behind",
-      behindBy: 285,
-    });
-    expect(summarizeBase({ ...status, behindBy: null }).state).toBe("unknown");
-  });
-
-  it("follows the parent only when the base is not a protected branch", () => {
-    const children = [link(1001, "open")];
-    expect(
-      summarizeBase({ protectedBase: false, behindBy: 0, parent: link(765, "merged"), children }),
-    ).toMatchObject({ stack: "merged", parent: { number: 765 }, children });
-    expect(
-      summarizeBase({ protectedBase: true, behindBy: 0, parent: link(765, "open"), children: [] }),
-    ).toMatchObject({ stack: null, parent: null });
   });
 });

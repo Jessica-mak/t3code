@@ -37,6 +37,7 @@ import {
 import { ThreadDetailsPrRow } from "./ThreadDetailsPrRow";
 import { useClientSettings } from "~/hooks/useSettings";
 import { resolveThreadDetailsVisibility } from "./threadDetailsItems";
+import { isNextVersePrHappyProject } from "./prHappy.logic";
 
 function ThreadDetailsPrLinkRow({
   environmentId,
@@ -87,12 +88,14 @@ function ThreadDetailsPrRows({
   links,
   currentLink,
   onOpenLink,
+  nextVerseProject,
   ...row
 }: ComponentProps<typeof ThreadDetailsPrRow> & {
   threadRef: ScopedThreadRef;
   links: ReadonlyArray<ThreadPullRequestLink>;
   currentLink: ThreadPullRequestLink | null;
   onOpenLink: (event: ReactMouseEvent<HTMLElement>, url: string) => void;
+  nextVerseProject: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const showHappy = useClientSettings(resolveThreadDetailsVisibility).prHappy;
@@ -115,7 +118,7 @@ function ThreadDetailsPrRows({
     <ThreadDetailsPrRow
       {...row}
       onStopWatching={stopWatching(currentLink)}
-      onOpenHappyLink={showHappy ? onOpenLink : undefined}
+      onOpenHappyLink={showHappy && nextVerseProject ? onOpenLink : undefined}
     />
   );
   const rest =
@@ -198,6 +201,7 @@ export function ThreadDetailsThreadPrRows({
       links={thread?.pullRequests ?? []}
       currentLink={currentLink}
       onOpenLink={openPrLink}
+      nextVerseProject={isNextVersePrHappyProject(project)}
       environmentId={threadRef.environmentId}
       pr={pr}
       number={number}

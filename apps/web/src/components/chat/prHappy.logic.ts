@@ -1,8 +1,9 @@
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type {
-  PullRequestBaseStatus,
   PullRequestCheck,
-  PullRequestStackLink,
+  PullRequestComment,
   QaLedgerStatus,
+  QaLedgerSummary,
 } from "@t3tools/contracts";
 
 /** The GitHub account the Conductor review bot posts as. */
@@ -19,6 +20,18 @@ const isConductor = (comment: Comment) =>
   comment.author?.login.toLowerCase() === CONDUCTOR_BOT_LOGIN;
 const sameCommit = (sha: string, headSha: string | undefined) =>
   headSha !== undefined && sha.length >= 7 && headSha.toLowerCase().startsWith(sha.toLowerCase());
+
+const NEXT_VERSE_REPOSITORY = /^github\.com\/next-verse-ai\/[^/]+$/i;
+
+export function isNextVersePrHappyProject(
+  project: Pick<EnvironmentProject, "isScratch" | "repositoryIdentity"> | null,
+): boolean {
+  if (project === null || project.isScratch) return false;
+  const identity = project.repositoryIdentity;
+  return [identity?.canonicalKey, identity?.origin?.canonicalKey].some(
+    (key) => key !== undefined && NEXT_VERSE_REPOSITORY.test(key),
+  );
+}
 
 export type CheckCounts = Readonly<
   Record<"failing" | "pending" | "actionRequired" | "skipped" | "neutral" | "successful", number>
@@ -166,6 +179,69 @@ export function summarizeQaLedger(counts: Readonly<Record<QaLedgerStatus, number
   return { passed: counts.pass, total, state };
 }
 
+export interface ConductorQaChecklist {
+  readonly total: number;
+  readonly editedAt: string;
+  readonly url: string | null;
+}
+
+export function latestConductorQaChecklist(
+  comments: ReadonlyArray<Comment & Pick<PullRequestComment, "createdAt" | "editedAt">>,
+): ConductorQaChecklist | null {
+  let latest: ConductorQaChecklist | null = null;
+  for (const comment of comments) {
+    if (!isConductor(comment)) continue;
+    const heading = /^## QA: (\d+) things? to test$/i.exec(firstLine(comment.body));
+    if (
+      !heading ||
+      !/<!-- conductor-qa:[^\s:]+:[^\s:]+(?::1\/[1-9]\d*)? -->\s*$/.test(comment.body)
+    )
+      continue;
+    const total = Number(heading[1]);
+    if (!Number.isSafeInteger(total)) continue;
+    // Regeneration edits part one in place, so the creation date is unchanged.
+    const editedAt = comment.editedAt ?? comment.createdAt;
+    if (latest === null || Date.parse(editedAt) > Date.parse(latest.editedAt)) {
+      latest = { total, editedAt, url: comment.url };
+    }
+  }
+  return latest;
+}
+
+export function resolveQaChecklistCounts(
+  ledger: QaLedgerSummary | null,
+  checklist: ConductorQaChecklist | null,
+): { readonly counts: QaLedgerSummary["counts"]; readonly previousRun: boolean } | null {
+  if (checklist === null)
+    return ledger === null ? null : { counts: ledger.counts, previousRun: false };
+  const previousRun =
+    ledger !== null &&
+    Date.parse(ledger.startedAt ?? ledger.updatedAt) < Date.parse(checklist.editedAt);
+  if (ledger === null || previousRun) {
+    return {
+      counts: {
+        not_run: checklist.total,
+        waiting: 0,
+        blocked: 0,
+        fail: 0,
+        partial: 0,
+        pass: 0,
+        out_of_scope: 0,
+      },
+      previousRun,
+    };
+  }
+  const remaining =
+    checklist.total - summarizeQaLedger(ledger.counts).total - ledger.counts.out_of_scope;
+  return {
+    counts:
+      remaining > 0
+        ? { ...ledger.counts, not_run: ledger.counts.not_run + remaining }
+        : ledger.counts,
+    previousRun: false,
+  };
+}
+
 export function isSameCommit(sha: string | null, headSha: string | undefined): boolean | null {
   return sha === null || headSha === undefined ? null : sameCommit(sha, headSha);
 }
@@ -179,26 +255,4 @@ export function formatRunClock(totalSeconds: number): string {
   return hours > 0
     ? `${hours}:${pad(minutes)}:${pad(seconds % 60)}`
     : `${minutes}:${pad(seconds % 60)}`;
-}
-
-export interface BaseSummary {
-  /** Behind is any commit on the base the head does not have yet. */
-  readonly state: "current" | "behind" | "unknown";
-  readonly behindBy: number | null;
-  /** The parent pull request when the base is its branch. */
-  readonly parent: PullRequestStackLink | null;
-  /** Open: keep the base. Merged: move down the stack. Closed: stuck on an unmerged branch. */
-  readonly stack: "open" | "merged" | "closed" | null;
-  readonly children: ReadonlyArray<PullRequestStackLink>;
-}
-
-export function summarizeBase(status: PullRequestBaseStatus): BaseSummary {
-  const parent = status.protectedBase ? null : status.parent;
-  return {
-    state: status.behindBy === null ? "unknown" : status.behindBy === 0 ? "current" : "behind",
-    behindBy: status.behindBy,
-    parent,
-    stack: parent?.state ?? null,
-    children: status.children,
-  };
 }

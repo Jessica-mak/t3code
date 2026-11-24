@@ -8,13 +8,7 @@ import type {
   QaLedgerSummary,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import {
-  ArrowUpRightIcon,
-  GitBranchIcon,
-  LayersIcon,
-  RocketIcon,
-  ScanSearchIcon,
-} from "lucide-react";
+import { ArrowUpRightIcon, RocketIcon, ScanSearchIcon } from "lucide-react";
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 
 import { LIVE_REFRESH_MIN_INTERVAL_MS, useLiveRefresh } from "~/hooks/useLiveRefresh";
@@ -33,13 +27,14 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Spinner } from "../ui/spinner";
 import { THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS } from "./threadDetailsPanelStyles";
 import {
-  type BaseSummary,
   type ChecksSummary,
+  type ConductorQaChecklist,
   type ConductorReview,
   type FindingPriority,
   formatRunClock,
   isSameCommit,
-  summarizeBase,
+  latestConductorQaChecklist,
+  resolveQaChecklistCounts,
   summarizeChecks,
   summarizeConductorReview,
   summarizeQaLedger,
@@ -118,23 +113,15 @@ function RunClock({ since, until = null }: { since: number; until?: number | nul
   return <span className="tabular-nums">{formatRunClock(((until ?? now) - since) / 1000)}</span>;
 }
 
-// The base line matches the panel's other rows; tiles are compact two-line cells.
-const STAT_CARD_LAYOUT = {
-  line: `flex h-8 items-center text-[13px] ${THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS}`,
-  tile: `flex items-center py-1.5 ${THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS}`,
-} as const;
-
 /** Hover or click shows the item's details; the card links out when there is somewhere to go. */
 function StatCard({
   stat,
   onOpen,
   children,
-  layout,
 }: {
   stat: Stat;
   onOpen: OpenLink;
   children: ReactNode;
-  layout: keyof typeof STAT_CARD_LAYOUT;
 }) {
   const gt = useGT();
   return (
@@ -147,7 +134,8 @@ function StatCard({
         className={cn(
           "min-w-0 rounded-lg text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
           "hover:bg-black/[0.035] data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]",
-          STAT_CARD_LAYOUT[layout],
+          "flex items-center py-1.5",
+          THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS,
         )}
       >
         {children}
@@ -176,7 +164,7 @@ function StatCard({
 /** A compact tile in the status strip: icon, a small label, and its value. */
 function StatTile({ stat, onOpen }: { stat: Stat; onOpen: OpenLink }) {
   return (
-    <StatCard stat={stat} onOpen={onOpen} layout="tile">
+    <StatCard stat={stat} onOpen={onOpen}>
       <span className="inline-flex size-4 shrink-0 items-center justify-center">{stat.icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-2xs text-muted-foreground">{stat.label}</span>
@@ -340,10 +328,12 @@ const QA_RING_ORDER = ["pass", "partial", "fail", "blocked", "waiting", "not_run
 function qaStat(
   gt: ReturnType<typeof useGT>,
   ledger: QaLedgerSummary | null,
+  checklist: ConductorQaChecklist | null,
   loading: boolean,
   headSha: string | undefined,
 ): Stat {
-  if (ledger === null) {
+  const resolved = resolveQaChecklistCounts(ledger, checklist);
+  if (resolved === null) {
     return {
       icon: loading ? <Spinner size="md" tone="muted" /> : <Ring arcs={[]} />,
       label: gt("QA"),
@@ -354,20 +344,21 @@ function qaStat(
       url: null,
     };
   }
-  const qa = summarizeQaLedger(ledger.counts);
+  const { counts, previousRun } = resolved;
+  const qa = summarizeQaLedger(counts);
   const labels: Record<QaLedgerStatus, string> = {
-    pass: gt("{count} passed", { count: ledger.counts.pass }),
-    partial: gt("{count} partial", { count: ledger.counts.partial }),
-    fail: gt("{count} failed", { count: ledger.counts.fail }),
-    blocked: gt("{count} blocked", { count: ledger.counts.blocked }),
-    waiting: gt("{count} running", { count: ledger.counts.waiting }),
-    not_run: gt("{count} not run", { count: ledger.counts.not_run }),
-    out_of_scope: gt("{count} out of scope", { count: ledger.counts.out_of_scope }),
+    pass: gt("{count} passed", { count: counts.pass }),
+    partial: gt("{count} partial", { count: counts.partial }),
+    fail: gt("{count} failed", { count: counts.fail }),
+    blocked: gt("{count} blocked", { count: counts.blocked }),
+    waiting: gt("{count} running", { count: counts.waiting }),
+    not_run: gt("{count} not run", { count: counts.not_run }),
+    out_of_scope: gt("{count} out of scope", { count: counts.out_of_scope }),
   };
   const shown = ([...QA_RING_ORDER, "out_of_scope"] as const).filter(
-    (status) => ledger.counts[status] > 0,
+    (status) => counts[status] > 0,
   );
-  const stale = isSameCommit(ledger.headSha, headSha) === false;
+  const stale = !previousRun && isSameCommit(ledger?.headSha ?? null, headSha) === false;
   const levelTone =
     qa.state === "passing"
       ? QA_STATUS_TONE.pass
@@ -388,7 +379,7 @@ function qaStat(
     icon: (
       <Ring
         arcs={QA_RING_ORDER.map((status) => ({
-          share: qa.total === 0 ? 0 : ledger.counts[status] / qa.total,
+          share: qa.total === 0 ? 0 : counts[status] / qa.total,
           className: QA_STATUS_TONE[status],
         }))}
       />
@@ -425,7 +416,7 @@ function qaStat(
         ) : null}
       </>
     ),
-    url: null,
+    url: checklist?.url ?? null,
   };
 }
 
@@ -498,117 +489,6 @@ function reviewStat(
   };
 }
 
-/**
- * The base on one line: the parent PR and how far behind it when stacked, else the base branch.
- * Hovering or clicking shows the comparison, the parent's state and what is stacked on this PR.
- */
-function BaseLine({
-  base,
-  loading,
-  baseBranch,
-  compareUrl,
-  onOpen,
-}: {
-  base: BaseSummary | null;
-  loading: boolean;
-  baseBranch: string;
-  compareUrl: string;
-  onOpen: OpenLink;
-}) {
-  const gt = useGT();
-  const parent = base?.parent ?? null;
-  const target = parent ? `#${parent.number}` : baseBranch;
-  // A stacked PR's parent that merged or closed needs attention before the commit count does.
-  const tone: Tone =
-    base === null || base.state === "unknown"
-      ? "muted"
-      : base.stack === "closed"
-        ? "failure"
-        : base.stack === "merged" || base.state === "behind"
-          ? "pending"
-          : "success";
-  const behind =
-    base === null || loading
-      ? null
-      : base.state === "current"
-        ? gt("up to date")
-        : base.state === "behind"
-          ? gt("{formatted} behind", { formatted: (base.behindBy ?? 0).toLocaleString() })
-          : null;
-  const title =
-    base === null
-      ? gt("Base")
-      : base.state === "current"
-        ? gt("Up to date with {target}", { target })
-        : base.state === "behind"
-          ? gt(
-              "{count, plural, one {{formatted} commit behind {target}} other {{formatted} commits behind {target}}}",
-              {
-                count: base.behindBy ?? 0,
-                formatted: (base.behindBy ?? 0).toLocaleString(),
-                target,
-              },
-            )
-          : gt("Can't compare with {target}", { target });
-  const parentState =
-    parent === null || base === null
-      ? null
-      : base.stack === "open"
-        ? parent.isDraft
-          ? gt("Draft", { $context: "parent pull request status" })
-          : gt("Open", { $context: "parent pull request status" })
-        : base.stack === "merged"
-          ? gt("Merged - move this PR to {baseBranch}", { baseBranch: parent.baseBranch })
-          : gt("Closed without merging");
-  const detail = [
-    parent ? gt("Stacked on #{number}", { number: parent.number }) : gt("Base branch"),
-    parent ? baseBranch : null,
-    parentState,
-    base !== null && base.children.length > 0
-      ? gt("{list} stacked on this", { list: stackedOnLabel(base.children) })
-      : null,
-  ].filter((note) => note !== null);
-  const Icon = parent ? LayersIcon : GitBranchIcon;
-  const stat: Stat = {
-    icon: null,
-    label: gt("Base"),
-    value: null,
-    valueTone: null,
-    title,
-    detail: detail.join(" · "),
-    url: base?.state === "behind" ? compareUrl : (parent?.url ?? null),
-  };
-  return (
-    <StatCard stat={stat} onOpen={onOpen} layout="line">
-      <span className="inline-flex size-4 shrink-0 items-center justify-center">
-        {loading ? (
-          <Spinner size="md" tone="muted" />
-        ) : (
-          <Icon aria-hidden className={cn("size-4 shrink-0", TONE[tone])} />
-        )}
-      </span>
-      <span className="min-w-0 flex-1 truncate font-medium text-foreground/80">
-        {target}
-        {behind === null ? null : (
-          <span
-            className={cn(
-              "font-normal",
-              base?.state === "behind" ? TONE.pending : "text-muted-foreground",
-            )}
-          >
-            {" · "}
-            {behind}
-          </span>
-        )}
-      </span>
-    </StatCard>
-  );
-}
-
-function stackedOnLabel(children: BaseSummary["children"]) {
-  return children.map((child) => `#${child.number}`).join(", ");
-}
-
 /** PR happy: CI/CD checks, the QA level and Conductor's findings for the current pull request. */
 export function ThreadDetailsPrHappy({
   environmentId,
@@ -620,14 +500,7 @@ export function ThreadDetailsPrHappy({
   reference: PullRequestRef;
   detail: Pick<
     PullRequestDetail,
-    | "url"
-    | "headSha"
-    | "headBranch"
-    | "baseBranch"
-    | "isDraft"
-    | "checks"
-    | "mergeability"
-    | "state"
+    "url" | "headSha" | "headBranch" | "isDraft" | "checks" | "mergeability" | "state"
   >;
   onOpen: (event: ReactMouseEvent<HTMLElement>, url: string) => void;
 }) {
@@ -671,19 +544,6 @@ export function ThreadDetailsPrHappy({
       intervalMs: LOCAL_CI_REFRESH_MS,
     },
   );
-  const baseQuery = useEnvironmentQuery(
-    detail.headSha === undefined
-      ? null
-      : serverEnvironment.pullRequestBaseStatus({
-          environmentId,
-          input: {
-            repository: reference.repository,
-            headBranch: detail.headBranch,
-            headSha: detail.headSha,
-            baseBranch: detail.baseBranch,
-          },
-        }),
-  );
   const deploymentQuery = useEnvironmentQuery(
     serverEnvironment.pullRequestDeployment({
       environmentId,
@@ -709,7 +569,6 @@ export function ThreadDetailsPrHappy({
       if (!activityQuery.isPending()) activityQuery.refresh();
       if (!deploymentQuery.isPending) deploymentQuery.refresh();
       if (!ledgerQuery.isPending) ledgerQuery.refresh();
-      if (!baseQuery.isPending) baseQuery.refresh();
     },
     {
       enabled: detail.state === "open",
@@ -719,8 +578,6 @@ export function ThreadDetailsPrHappy({
   );
   const comments = activity?.comments ?? [];
   const loading = activity === null;
-  const base = baseQuery.data ? summarizeBase(baseQuery.data) : null;
-  const repositoryUrl = detail.url.replace(/\/pull\/\d+\/?$/, "");
   const stats = [
     localCiQuery.data
       ? localCiStat(gt, localCiQuery.data.startedAt)
@@ -732,6 +589,7 @@ export function ThreadDetailsPrHappy({
     qaStat(
       gt,
       ledgerQuery.data ?? null,
+      latestConductorQaChecklist(comments),
       ledgerQuery.isPending && ledgerQuery.data === null,
       detail.headSha,
     ),
@@ -743,13 +601,6 @@ export function ThreadDetailsPrHappy({
       <div className="px-2.5 pt-1.5 pb-0.5 text-2xs font-medium text-muted-foreground select-none">
         {gt("PR happy")}
       </div>
-      <BaseLine
-        base={base}
-        loading={baseQuery.isPending && baseQuery.data === null}
-        baseBranch={detail.baseBranch}
-        compareUrl={`${repositoryUrl}/compare/${detail.headBranch}...${detail.baseBranch}`}
-        onOpen={onOpen}
-      />
       <div className={cn("grid gap-0.5", stats.length === 4 ? "grid-cols-2" : "grid-cols-3")}>
         {stats.map((stat, index) => (
           // oxlint-disable-next-line react/no-array-index-key -- the tiles are positional and never reorder

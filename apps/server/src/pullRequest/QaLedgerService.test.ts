@@ -15,6 +15,13 @@ const ledger = (fields: Record<string, unknown>, modifiedAt = "2026-11-12T01:00:
 });
 
 describe("readQaLedger", () => {
+  it("preserves a run's start independently of when evidence was last written", () => {
+    expect(readQaLedger(ledger({ started_at: "2026-11-11T23:00:00Z" }), target)).toMatchObject({
+      startedAt: "2026-11-11T23:00:00.000Z",
+      updatedAt: "2026-11-12T01:00:00.000Z",
+    });
+  });
+
   it("counts every verdict in a run of this pull request", () => {
     const statuses = ["pass", "pass", "fail", "partial", "blocked", "not_run", "out_of_scope"];
     expect(

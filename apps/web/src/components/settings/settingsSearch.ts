@@ -387,6 +387,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("wide full width inline page render chart dashboard artifact centered")],
   },
   {
+    id: "chat-companion",
+    title: msg("Chat Companion"),
+    to: "/settings/appearance",
+    searchTerms: [msg("pet pixel art volleyball chat status")],
+  },
+  {
     id: "thread-details-items",
     title: msg("Thread details"),
     to: "/settings/appearance",

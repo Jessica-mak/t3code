@@ -979,6 +979,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const statusIcon = topStatus?.icon;
   const companionIcon =
     chatCompanionEnabled &&
+    !pendingSync &&
     (statusIcon === "working" || statusIcon === "waiting" || statusIcon === "done") ? (
       <ChatCompanion state={statusIcon} animate={leaseLiveStatus} />
     ) : null;
@@ -1222,21 +1223,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     (["top", "middle", "bottom"] as const).some((line) =>
       props.layout[line].some((token) => token.id === "title" && token.form === "wrap"),
     );
-  const title = isRenaming ? (
-    <ThreadRenameInput
-      title={renamingTitle}
-      onTitleChange={onRenameTitleChange}
-      onCommit={() => onCommitRename(threadRef, renamingTitle)}
-      onCancel={onCancelRename}
-      // Card lines clip their overflow, so only padded slim and folder rows can let the frame bleed.
-      className={variant === "card" ? undefined : "-mx-1"}
-    />
-  ) : (
+  const titleFlex = sidebarRowItemFlexClassName(
+    { id: "title", form: null, key: "title" },
+    titleStretches,
+  );
+  const titleText = (
     <span
       ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
       className={cn(
         "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
-        sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
+        companionIcon === null && titleFlex,
         shouldRecede ? "font-normal" : "font-medium",
         isRegeneratingTitle
           ? "relative truncate text-muted-foreground"
@@ -1267,6 +1263,23 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
       ) : null}
     </span>
+  );
+  const title = isRenaming ? (
+    <ThreadRenameInput
+      title={renamingTitle}
+      onTitleChange={onRenameTitleChange}
+      onCommit={() => onCommitRename(threadRef, renamingTitle)}
+      onCancel={onCancelRename}
+      // Card lines clip their overflow, so only padded slim and folder rows can let the frame bleed.
+      className={variant === "card" ? undefined : "-mx-1"}
+    />
+  ) : companionIcon ? (
+    <span className={cn("flex items-center gap-1", titleFlex)}>
+      {titleText}
+      {companionIcon}
+    </span>
+  ) : (
+    titleText
   );
 
   const prBadgeShape = useSharedThreadPullRequestBadge(
@@ -1525,7 +1538,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       />
     ) : (
       <span className={cn("inline-flex items-center gap-1 font-medium", topStatus.className)}>
-        {companionIcon ?? <TopStatusIcon icon={topStatus.icon} className="size-4" />}
+        <TopStatusIcon icon={topStatus.icon} className="size-4" />
         {/* Not a live region: a collapsed sidebar is inert, so
             BackgroundThreadAnnouncer and the open thread's
             timeline speak status changes instead. */}
@@ -1863,7 +1876,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         topStatus.className,
                       )}
                     >
-                      {companionIcon ?? <TopStatusIcon icon={topStatus.icon} className="size-3" />}
+                      <TopStatusIcon icon={topStatus.icon} className="size-3" />
                       {topStatus.label}
                     </span>
                   ) : (

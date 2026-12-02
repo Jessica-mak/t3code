@@ -346,7 +346,7 @@ export function AppearanceSettingsPanel() {
         <SidebarRowLayoutRow />
         <SettingsRow
           {...searchableSetting("chat-companion")}
-          description={gt`Show the pixel-art volleyball duo beside chat statuses in the sidebar.`}
+          description={gt`Show the pixel-art volleyball duo beside chat names in the sidebar. The animation follows each chat's status.`}
           control={
             <Switch
               aria-label={gt`Chat Companion`}

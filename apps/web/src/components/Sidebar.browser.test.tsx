@@ -304,7 +304,7 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
   });
 }
 
-it.each([true, false])("shows companions in chat status slots (folders: %s)", async (folders) => {
+it.each([true, false])("shows companions beside chat titles (folders: %s)", async (folders) => {
   using stack = new DisposableStack();
   const previousSettings = getClientSettings();
   stack.defer(() => __setClientSettingsForTests(previousSettings));
@@ -363,9 +363,13 @@ it.each([true, false])("shows companions in chat status slots (folders: %s)", as
     const row = screen.getByRole("button", { name: new RegExp(`Thread ${index}.*${status}`) });
     await expect.element(row.getByText(status, { exact: true })).toBeVisible();
     const marker = row.element().querySelector(`[data-chat-companion="${status.toLowerCase()}"]`);
+    const title = row.getByText(`Thread ${index}`, { exact: true });
+    expect(title.element().nextElementSibling).toBe(marker);
     expect(marker?.querySelector("source")?.media).toBe("(prefers-reduced-motion: reduce)");
     const image = marker?.querySelector("img");
     await expect.poll(() => image?.naturalWidth).toBe(112);
+    await userEvent.hover(row);
+    await expect.element(row.getByAltText("", { exact: true }).first()).toBeVisible();
   }
 
   await act(() => persistClientSettingsPatch({ chatCompanionEnabled: false }, async () => {}));

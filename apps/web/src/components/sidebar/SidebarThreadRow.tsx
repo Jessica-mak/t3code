@@ -1223,6 +1223,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     (["top", "middle", "bottom"] as const).some((line) =>
       props.layout[line].some((token) => token.id === "title" && token.form === "wrap"),
     );
+  const inFolder = variant === "folder" || variant === "folder-multiline";
+  const titleCompanion = inFolder ? null : companionIcon;
   const titleFlex = sidebarRowItemFlexClassName(
     { id: "title", form: null, key: "title" },
     titleStretches,
@@ -1232,7 +1234,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
       className={cn(
         "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
-        companionIcon === null && titleFlex,
+        titleCompanion === null && titleFlex,
         shouldRecede ? "font-normal" : "font-medium",
         isRegeneratingTitle
           ? "relative truncate text-muted-foreground"
@@ -1273,9 +1275,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // Card lines clip their overflow, so only padded slim and folder rows can let the frame bleed.
       className={variant === "card" ? undefined : "-mx-1"}
     />
-  ) : companionIcon ? (
+  ) : titleCompanion ? (
     <span className={cn("flex items-center gap-1", titleFlex)}>
-      {companionIcon}
+      {titleCompanion}
       {titleText}
     </span>
   ) : (
@@ -1664,7 +1666,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // Under Fit, a wrapped title takes a second line only when it needs one. Same height reserves it,
   // and so does the top line, where hover controls narrow the title and would make it rewrap.
   const titleGrows = titleWraps && titleLine !== "top" && props.layout.keepLines.length === 0;
-  const inFolderVariant = variant === "folder" || variant === "folder-multiline";
   // Folder rows sit under their project and draw the title themselves: the title's line keeps its
   // other items, and every other line joins one line under it.
   const withoutFolderItems = (tokens: ReadonlyArray<SidebarRowToken>) =>
@@ -1677,7 +1678,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         token.id !== "time",
     );
   const resolvedLines = resolveSidebarRowLines(
-    inFolderVariant
+    inFolder
       ? {
           lines: {
             top: [],
@@ -1720,7 +1721,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         // Clipped across only: the line can be shorter than the badge's reach below the icon.
         LINE_BADGE_ROOM_CLASS_NAME,
         titleLine === "bottom" &&
-          !inFolderVariant &&
+          !inFolder &&
           (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
       )}
     >
@@ -1742,7 +1743,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   if (variant !== "card") {
     const multiline = variant === "folder-multiline";
-    const inFolder = variant === "folder" || multiline;
     return (
       <li
         data-thread-item={threadKey}
@@ -1788,6 +1788,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+            {inFolder && companionIcon && !isRenaming ? (
+              <span
+                className={cn(
+                  "pointer-events-none absolute top-2.5",
+                  props.nestedFolder ? "inset-s-9.5" : "inset-s-2.5",
+                )}
+              >
+                {companionIcon}
+              </span>
+            ) : null}
             {inFolder ? null : (
               <span
                 className={cn(

@@ -304,13 +304,22 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
   });
 }
 
-it.each([true, false])("shows companions before chat titles (folders: %s)", async (folders) => {
+it.each([
+  { layout: "folder", folders: true, multiline: false },
+  { layout: "multiline folder", folders: true, multiline: true },
+  { layout: "card", folders: false, multiline: false },
+])("places companions in $layout rows", async ({ folders, multiline }) => {
   using stack = new DisposableStack();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
   const previousSettings = getClientSettings();
   stack.defer(() => __setClientSettingsForTests(previousSettings));
   const settings = {
     ...DEFAULT_CLIENT_SETTINGS,
     boringSidebarEnabled: folders,
+    boringSidebarMultilineRows: multiline,
     sidebarWorkingShelfEnabled: false,
     chatCompanionEnabled: true,
   };
@@ -359,12 +368,22 @@ it.each([true, false])("shows companions before chat titles (folders: %s)", asyn
     </SidebarProvider>,
   );
 
+  const enabledTitlePositions = [];
   for (const [index, status] of statuses.entries()) {
     const row = screen.getByRole("button", { name: new RegExp(`Thread ${index}.*${status}`) });
     await expect.element(row.getByText(status, { exact: true })).toBeVisible();
     const marker = row.element().querySelector(`[data-chat-companion="${status.toLowerCase()}"]`);
     const title = row.getByText(`Thread ${index}`, { exact: true });
-    expect(title.element().previousElementSibling).toBe(marker);
+    const titleLeft = title.element().getBoundingClientRect().left;
+    enabledTitlePositions.push(titleLeft);
+    if (folders) {
+      expect(marker?.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+        row.element().getBoundingClientRect().left,
+      );
+      expect(marker?.getBoundingClientRect().right).toBeLessThanOrEqual(titleLeft);
+    } else {
+      expect(title.element().previousElementSibling).toBe(marker);
+    }
     expect(marker?.querySelector("source")?.media).toBe("(prefers-reduced-motion: reduce)");
     const image = marker?.querySelector("img");
     await expect.poll(() => image?.naturalWidth).toBe(112);
@@ -378,6 +397,12 @@ it.each([true, false])("shows companions before chat titles (folders: %s)", asyn
     .toHaveLength(0);
   for (const status of statuses) {
     await expect.element(screen.getByText(status, { exact: true })).toBeVisible();
+  }
+  if (folders) {
+    for (const [index, left] of enabledTitlePositions.entries()) {
+      const title = screen.getByText(`Thread ${index}`, { exact: true });
+      expect(title.element().getBoundingClientRect().left).toBe(left);
+    }
   }
 });
 

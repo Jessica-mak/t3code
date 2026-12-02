@@ -23,6 +23,7 @@ export const DETAILS_CARD_CLEARANCE = 32;
 
 export function resolveChatCanvasLayout({
   container,
+  previewContainer = container,
   preview,
   padding = 48,
   maxChatWidth = 768,
@@ -33,6 +34,7 @@ export function resolveChatCanvasLayout({
   findBar = null,
 }: {
   container: PreviewMiniPlayerSize;
+  previewContainer?: PreviewMiniPlayerSize;
   preview: ChatCanvasPreview | null;
   padding?: number;
   maxChatWidth?: number;
@@ -57,15 +59,17 @@ export function resolveChatCanvasLayout({
   };
   let frame: PreviewMiniPlayerFrame | null = null;
   let overlapsChat = false;
-  if (preview && container.width > 0 && container.height > 0) {
-    frame = resolvePreviewMiniPlayerFrame({ ...preview, container });
+  if (preview && previewContainer.width > 0 && previewContainer.height > 0) {
+    frame = resolvePreviewMiniPlayerFrame({ ...preview, container: previewContainer });
     // Reserve a chat lane only if the preview still has room to drag.
     const minimumPreviewX =
       preview.lastInteraction === "resize" ||
-      container.width <= padding + minChatWidth + frame.width + GAP * 2
+      previewContainer.width <= padding + minChatWidth + frame.width + GAP * 2
         ? GAP
         : padding + minChatWidth + GAP;
-    if (preview.position === null) frame = { ...frame, y: container.height - frame.height - GAP };
+    if (preview.position === null) {
+      frame = { ...frame, y: previewContainer.height - frame.height - GAP };
+    }
     if (preview.lastInteraction === "resize" && composerHeight > 0) {
       const laneWidth = Math.min(normalWidth, minChatWidth);
       const transitionWidth = Math.max(GAP, normalWidth - laneWidth);
@@ -79,8 +83,8 @@ export function resolveChatCanvasLayout({
           position: frame,
           source: preview.source,
           container: {
-            ...container,
-            height: Math.max(GAP * 2 + 1, container.height - composerHeight * lift),
+            ...previewContainer,
+            height: Math.max(GAP * 2 + 1, previewContainer.height - composerHeight * lift),
           },
         });
       }
@@ -88,7 +92,13 @@ export function resolveChatCanvasLayout({
     const findBarObstacles = findBar ? { detailsCard: findBar, composer: null } : undefined;
     const preferredFrame = {
       ...frame,
-      ...clampPreviewMiniPlayerPosition(frame, container, frame, findBarObstacles, minimumPreviewX),
+      ...clampPreviewMiniPlayerPosition(
+        frame,
+        previewContainer,
+        frame,
+        findBarObstacles,
+        minimumPreviewX,
+      ),
     };
     const dragObstacle =
       detailsCard && findBar
@@ -103,7 +113,7 @@ export function resolveChatCanvasLayout({
       ...frame,
       ...clampPreviewMiniPlayerPosition(
         frame,
-        container,
+        previewContainer,
         frame,
         { detailsCard: cardObstacle, composer: null },
         minimumPreviewX,
@@ -142,12 +152,12 @@ export function resolveChatCanvasLayout({
         detailsCard: cardObstacle,
         composer: { left: chat.left, right: chat.left + chat.width, height: composerHeight },
       };
-      frame = resolvePreviewMiniPlayerFrame({ ...preview, container, obstacles });
+      frame = resolvePreviewMiniPlayerFrame({ ...preview, container: previewContainer, obstacles });
       frame = {
         ...frame,
         ...clampPreviewMiniPlayerPosition(
-          preview.position ?? { x: frame.x, y: container.height - frame.height - GAP },
-          container,
+          preview.position ?? { x: frame.x, y: previewContainer.height - frame.height - GAP },
+          previewContainer,
           frame,
           obstacles,
           minimumPreviewX,
@@ -156,13 +166,13 @@ export function resolveChatCanvasLayout({
       if (
         frame.x < obstacles.composer.right &&
         frame.x + frame.width > obstacles.composer.left &&
-        frame.y + frame.height > container.height - composerHeight
+        frame.y + frame.height > previewContainer.height - composerHeight
       ) {
         frame = {
           ...frame,
           ...clampPreviewMiniPlayerPosition(
             frame,
-            container,
+            previewContainer,
             frame,
             { composer: obstacles.composer, detailsCard: findBar },
             minimumPreviewX,
@@ -192,5 +202,5 @@ export function resolveChatCanvasLayout({
           width: htmlPreviewWidth,
         }
       : { left: chat.left, width: chat.width };
-  return { chat, htmlPreview, frame, overlapsChat, overlapsDetailsCard };
+  return { chat, htmlPreview, frame, overlapsChat, overlapsDetailsCard, previewContainer };
 }

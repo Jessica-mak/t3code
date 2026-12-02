@@ -470,7 +470,7 @@ function MiniPlayerShell({
     document.addEventListener("pointerdown", dismiss, true);
     return () => document.removeEventListener("pointerdown", dismiss, true);
   }, [pillOpen]);
-  const container = canvas?.container ?? null;
+  const container = canvas?.layout.previewContainer ?? null;
   const sourceKey = previewMiniPlayerSourceKey(miniPlayer.source);
   const heldSourceKey = streamedSourceKey(threadRef, sourceKey);
   const frame = canvas?.previewKey === sourceKey ? canvas.layout.frame : null;

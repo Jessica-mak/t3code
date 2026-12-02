@@ -47,6 +47,37 @@ describe("chat canvas model", () => {
     expect(resolve(1400, 900)).toBe("popover");
   });
 
+  it("reserves room for docked details on a narrow desktop canvas before content is measured", () => {
+    const model = resolveChatCanvasModel({
+      measurements: { ...measurements(780), narrowestWidth: 720 },
+      detailsCardMeasurement: null,
+      threadRef,
+      preview: null,
+      detailsCardInlineOpen: true,
+      keepDetailsDocked: true,
+    });
+    expect(model.detailsCardMode).toBe("inline");
+    const card = model.detailsCardPlacement!;
+    expect(card.x + card.width).toBe(780 - card.right);
+    expect(model.layout.chat.width).toBeGreaterThan(300);
+    expect(model.layout.chat.left + model.layout.chat.width).toBeLessThan(card.x);
+  });
+
+  it("keeps a floating preview clear of the docked details", () => {
+    const model = resolveChatCanvasModel({
+      measurements: measurements(900, 380),
+      detailsCardMeasurement: null,
+      threadRef,
+      preview: { ...preview, position: { x: 600, y: 24 }, lastInteraction: "resize" },
+      detailsCardInlineOpen: true,
+      keepDetailsDocked: true,
+    });
+    expect(model.detailsCardMode).toBe("inline");
+    expect(model.layout.frame!.x + model.layout.frame!.width).toBeLessThan(
+      model.detailsCardPlacement!.x,
+    );
+  });
+
   it("moves the card into a popover when a preview below it leaves too little height", () => {
     const resolve = (fullContentHeight: number) =>
       resolveChatCanvasModel({

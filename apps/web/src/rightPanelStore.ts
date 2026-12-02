@@ -9,6 +9,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { useClosedViewStore } from "./closedViewStore";
+import { isElectron } from "./env";
 import { m } from "./i18n/messages";
 import { resolveStorage } from "./lib/storage";
 import type { LinkedThreadTarget } from "@t3tools/client-runtime/linked-thread";
@@ -187,6 +188,7 @@ interface RightPanelStoreState {
   requestMaximize: (ref: ScopedThreadRef) => void;
   consumeMaximizeRequest: (ref: ScopedThreadRef) => boolean;
   threadPanelVisibilityByThreadKey: Record<string, ThreadPanelVisibility>;
+  desktopThreadPanelOpen: boolean;
   userActionRevisionByThreadKey: Record<string, number>;
   closeRevisionByThreadKey: Record<string, number>;
   getUserActionRevision: (ref: ScopedThreadRef) => number;
@@ -822,6 +824,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         return true;
       },
       threadPanelVisibilityByThreadKey: {},
+      desktopThreadPanelOpen: true,
       userActionRevisionByThreadKey: {},
       closeRevisionByThreadKey: {},
       getUserActionRevision: (ref) =>
@@ -1431,16 +1434,20 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           ),
         })),
       toggleThreadPanel: (ref, presentation) =>
-        set((state) => ({
-          threadPanelVisibilityByThreadKey: updateThreadPanelVisibilityMap(
-            state.threadPanelVisibilityByThreadKey,
-            scopedThreadKey(ref),
-            (visibility) =>
-              presentation === "inline"
-                ? { ...visibility, inlineOpen: !visibility.inlineOpen }
-                : { ...visibility, popoverOpen: !visibility.popoverOpen },
-          ),
-        })),
+        set((state) =>
+          isElectron && presentation === "inline"
+            ? { desktopThreadPanelOpen: !state.desktopThreadPanelOpen }
+            : {
+                threadPanelVisibilityByThreadKey: updateThreadPanelVisibilityMap(
+                  state.threadPanelVisibilityByThreadKey,
+                  scopedThreadKey(ref),
+                  (visibility) =>
+                    presentation === "inline"
+                      ? { ...visibility, inlineOpen: !visibility.inlineOpen }
+                      : { ...visibility, popoverOpen: !visibility.popoverOpen },
+                ),
+              },
+        ),
       removeThread: (ref) =>
         set((state) => {
           const threadKey = scopedThreadKey(ref);
@@ -1474,6 +1481,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
       ),
       partialize: (state) => ({
+        desktopThreadPanelOpen: state.desktopThreadPanelOpen,
         byThreadKey: Object.fromEntries(
           Object.entries(state.byThreadKey).flatMap(([threadKey, threadState]) =>
             isPullRequestsPanelKey(threadKey)
@@ -1569,6 +1577,15 @@ export function selectThreadPanelOpen(
 ): boolean {
   const visibility = selectThreadPanelVisibility(byThreadKey, ref);
   return presentation === "inline" ? visibility.inlineOpen : visibility.popoverOpen;
+}
+
+export function selectThreadDetailsOpen(
+  state: Pick<RightPanelStoreState, "threadPanelVisibilityByThreadKey" | "desktopThreadPanelOpen">,
+  ref: ScopedThreadRef | null,
+  presentation: ThreadPanelPresentation,
+): boolean {
+  if (isElectron) return ref !== null && presentation === "inline" && state.desktopThreadPanelOpen;
+  return selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, ref, presentation);
 }
 
 export function selectActiveRightPanel(

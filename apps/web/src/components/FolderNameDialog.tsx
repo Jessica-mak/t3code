@@ -75,7 +75,7 @@ function FolderNameDialog({ request }: { request: Request }) {
                 id={id}
                 autoFocus
                 value={name}
-                placeholder={gt("e.g. Personal")}
+                placeholder={gt`e.g. Personal`}
                 onChange={(event) => setName(event.target.value)}
               />
             </div>

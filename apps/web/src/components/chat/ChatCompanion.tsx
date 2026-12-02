@@ -12,7 +12,7 @@ import { getDocumentActivity, subscribeDocumentActivity } from "../../lib/docume
 const poses = {
   working: { motion: workingMotion, still: workingStill, label: msg("Working") },
   waiting: { motion: waitingMotion, still: waitingStill, label: msg("Waiting") },
-  done: { motion: doneMotion, still: doneStill, label: msg("Done", { $context: "chat status" }) },
+  done: { motion: doneMotion, still: doneStill, label: msg({ context: "chat status" })`Done` },
 };
 
 export type ChatCompanionState = keyof typeof poses;

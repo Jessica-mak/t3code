@@ -7,7 +7,7 @@ import type {
   QaLedgerStatus,
   QaLedgerSummary,
 } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import { plural, useGT } from "gt-react";
 import { ArrowUpRightIcon, RocketIcon, ScanSearchIcon } from "lucide-react";
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 
@@ -151,7 +151,7 @@ function StatCard({
               onClick={(event) => onOpen(event, stat.url as string)}
               onAuxClick={(event) => onOpen(event, stat.url as string)}
             >
-              {gt("Open on GitHub")}
+              {gt`Open on GitHub`}
               <ArrowUpRightIcon aria-hidden className="size-3" />
             </button>
           )}
@@ -185,27 +185,25 @@ function checksStat(gt: ReturnType<typeof useGT>, checks: ChecksSummary, url: st
   const { counts, total } = checks;
   const share = (count: number) => (total === 0 ? 0 : count / total);
   const parts = [
-    counts.failing > 0 ? gt("{count} failing", { count: counts.failing }) : null,
-    counts.pending > 0 ? gt("{count} in progress", { count: counts.pending }) : null,
-    counts.actionRequired > 0
-      ? gt("{count} awaiting action", { count: counts.actionRequired })
-      : null,
-    counts.skipped > 0 ? gt("{count} skipped", { count: counts.skipped }) : null,
-    counts.neutral > 0 ? gt("{count} neutral", { count: counts.neutral }) : null,
-    counts.successful > 0 ? gt("{count} successful", { count: counts.successful }) : null,
+    counts.failing > 0 ? gt`${{ count: counts.failing }} failing` : null,
+    counts.pending > 0 ? gt`${{ count: counts.pending }} in progress` : null,
+    counts.actionRequired > 0 ? gt`${{ count: counts.actionRequired }} awaiting action` : null,
+    counts.skipped > 0 ? gt`${{ count: counts.skipped }} skipped` : null,
+    counts.neutral > 0 ? gt`${{ count: counts.neutral }} neutral` : null,
+    counts.successful > 0 ? gt`${{ count: counts.successful }} successful` : null,
   ].filter((part) => part !== null);
   const title = {
-    conflicting: gt("Checks awaiting conflict resolution"),
-    failing: gt("Some checks were not successful"),
-    pending: gt("Some checks haven't completed yet"),
-    passing: gt("All checks have passed"),
-    none: gt("No checks reported"),
+    conflicting: gt`Checks awaiting conflict resolution`,
+    failing: gt`Some checks were not successful`,
+    pending: gt`Some checks haven't completed yet`,
+    passing: gt`All checks have passed`,
+    none: gt`No checks reported`,
   }[checks.state];
   const value = {
-    conflicting: gt("Conflict"),
-    failing: gt("{count} failed", { count: counts.failing }),
-    pending: gt("{count} running", { count: counts.pending + counts.actionRequired }),
-    passing: gt("Passed"),
+    conflicting: gt`Conflict`,
+    failing: gt`${{ count: counts.failing }} failed`,
+    pending: gt`${{ count: counts.pending + counts.actionRequired }} running`,
+    passing: gt`Passed`,
     none: "-",
   }[checks.state];
   const valueTone: Tone = {
@@ -226,17 +224,14 @@ function checksStat(gt: ReturnType<typeof useGT>, checks: ChecksSummary, url: st
         ]}
       />
     ),
-    label: gt("CI/CD"),
+    label: gt`CI/CD`,
     value,
     valueTone,
     title,
     detail:
       parts.length === 0
-        ? gt("CI/CD")
-        : gt("{list} {count, plural, one {check} other {checks}}", {
-            list: parts.join(", "),
-            count: total,
-          }),
+        ? gt`CI/CD`
+        : gt`${{ list: parts.join(", ") }} ${plural({ count: total }, { one: "check", other: "checks" })}`,
     url,
   };
 }
@@ -248,10 +243,10 @@ function localCiStat(gt: ReturnType<typeof useGT>, startedAt: number): Stat {
         <Spinner size="md" />
       </span>
     ),
-    label: gt("CI/CD"),
+    label: gt`CI/CD`,
     value: <RunClock since={startedAt} />,
     valueTone: "pending",
-    title: gt("Local CI/CD running"),
+    title: gt`Local CI/CD running`,
     detail: <RunClock since={startedAt} />,
     url: null,
   };
@@ -282,8 +277,8 @@ function deploymentStat(
           ? "failure"
           : "muted";
   const notes = [
-    state === "inactive" ? gt("replaced by a newer deployment") : null,
-    isSameCommit(deployment.sha, headSha) === false ? gt("older commit") : null,
+    state === "inactive" ? gt`replaced by a newer deployment` : null,
+    isSameCommit(deployment.sha, headSha) === false ? gt`older commit` : null,
   ].filter((note) => note !== null);
   return {
     icon:
@@ -294,18 +289,18 @@ function deploymentStat(
       ) : (
         <RocketIcon aria-hidden className={cn("size-4 shrink-0", TONE[tone])} />
       ),
-    label: gt("Deploy"),
+    label: gt`Deploy`,
     value: clock,
     valueTone: tone,
     title: {
-      running: gt("Deploying to {environment}", { environment }),
-      success: gt("Deployed to {environment}", { environment }),
-      failure: gt("Deployment to {environment} failed", { environment }),
-      inactive: gt("Deployed to {environment}", { environment }),
+      running: gt`Deploying to ${{ environment }}`,
+      success: gt`Deployed to ${{ environment }}`,
+      failure: gt`Deployment to ${{ environment }} failed`,
+      inactive: gt`Deployed to ${{ environment }}`,
     }[state],
     detail: (
       <>
-        {state === "running" ? gt("Running for") : gt("Took")} {clock}
+        {state === "running" ? gt`Running for` : gt`Took`} {clock}
         {notes.length > 0 ? ` · ${notes.join(" · ")}` : null}
       </>
     ),
@@ -336,24 +331,24 @@ function qaStat(
   if (resolved === null) {
     return {
       icon: loading ? <Spinner size="md" tone="muted" /> : <Ring arcs={[]} />,
-      label: gt("QA"),
+      label: gt`QA`,
       value: "-",
       valueTone: "muted",
-      title: gt("QA"),
-      detail: loading ? gt("Loading...") : gt("No QA results yet"),
+      title: gt`QA`,
+      detail: loading ? gt`Loading...` : gt`No QA results yet`,
       url: null,
     };
   }
   const { counts, previousRun } = resolved;
   const qa = summarizeQaLedger(counts);
   const labels: Record<QaLedgerStatus, string> = {
-    pass: gt("{count} passed", { count: counts.pass }),
-    partial: gt("{count} partial", { count: counts.partial }),
-    fail: gt("{count} failed", { count: counts.fail }),
-    blocked: gt("{count} blocked", { count: counts.blocked }),
-    waiting: gt("{count} running", { count: counts.waiting }),
-    not_run: gt("{count} not run", { count: counts.not_run }),
-    out_of_scope: gt("{count} out of scope", { count: counts.out_of_scope }),
+    pass: gt`${{ count: counts.pass }} passed`,
+    partial: gt`${{ count: counts.partial }} partial`,
+    fail: gt`${{ count: counts.fail }} failed`,
+    blocked: gt`${{ count: counts.blocked }} blocked`,
+    waiting: gt`${{ count: counts.waiting }} running`,
+    not_run: gt`${{ count: counts.not_run }} not run`,
+    out_of_scope: gt`${{ count: counts.out_of_scope }} out of scope`,
   };
   const shown = ([...QA_RING_ORDER, "out_of_scope"] as const).filter(
     (status) => counts[status] > 0,
@@ -369,12 +364,12 @@ function qaStat(
           : QA_STATUS_TONE.partial;
   const level =
     qa.state === "passing"
-      ? gt("passing", { $context: "QA level: every check passed" })
+      ? gt({ context: "QA level: every check passed" })`passing`
       : qa.state === "failing"
-        ? gt("failing", { $context: "QA level: some checks failed" })
+        ? gt({ context: "QA level: some checks failed" })`failing`
         : qa.state === "running"
-          ? gt("running", { $context: "QA level: checks are being tested now" })
-          : gt("incomplete", { $context: "QA level: some checks not run yet" });
+          ? gt({ context: "QA level: checks are being tested now" })`running`
+          : gt({ context: "QA level: some checks not run yet" })`incomplete`;
   return {
     icon: (
       <Ring
@@ -384,7 +379,7 @@ function qaStat(
         }))}
       />
     ),
-    label: gt("QA"),
+    label: gt`QA`,
     value: (
       <span className={cn("tabular-nums", levelTone)}>
         {qa.passed}/{qa.total}
@@ -393,7 +388,7 @@ function qaStat(
     valueTone: null,
     title: (
       <>
-        {gt("QA")}{" "}
+        {gt`QA`}{" "}
         <span className={cn("tabular-nums", levelTone)}>
           {qa.passed}/{qa.total}
         </span>{" "}
@@ -411,7 +406,7 @@ function qaStat(
         {stale ? (
           <>
             {shown.length > 0 ? " · " : null}
-            {gt("older commit")}
+            {gt`older commit`}
           </>
         ) : null}
       </>
@@ -447,15 +442,15 @@ function reviewStat(
     review === null || !review.hasResult
       ? null
       : priorities.length === 0
-        ? gt("No findings")
+        ? gt`No findings`
         : priorities.map((priority) => (
             <span key={priority} className={cn("tabular-nums", TONE[PRIORITY_TONE[priority]])}>
               {review.findings[priority]} {priority}{" "}
             </span>
           ));
   const notes = [
-    review?.reviewing ? gt("Reviewing...") : null,
-    review?.current === false ? gt("older commit") : null,
+    review?.reviewing ? gt`Reviewing...` : null,
+    review?.current === false ? gt`older commit` : null,
   ].filter((note) => note !== null);
   return {
     icon:
@@ -464,20 +459,14 @@ function reviewStat(
       ) : (
         <ScanSearchIcon aria-hidden className={cn("size-4 shrink-0", TONE[tone])} />
       ),
-    label: gt("Review"),
-    value: loading
-      ? "-"
-      : findings === null
-        ? "-"
-        : priorities.length === 0
-          ? gt("Clean")
-          : findings,
+    label: gt`Review`,
+    value: loading ? "-" : findings === null ? "-" : priorities.length === 0 ? gt`Clean` : findings,
     valueTone: priorities.length === 0 ? tone : null,
-    title: gt("Conductor review"),
+    title: gt`Conductor review`,
     detail: loading ? (
-      gt("Loading...")
+      gt`Loading...`
     ) : findings === null && notes.length === 0 ? (
-      gt("Not reviewed yet")
+      gt`Not reviewed yet`
     ) : (
       <>
         {findings}
@@ -599,7 +588,7 @@ export function ThreadDetailsPrHappy({
   return (
     <div data-thread-details-pr-happy className="flex flex-col pb-1">
       <div className="px-2.5 pt-1.5 pb-0.5 text-2xs font-medium text-muted-foreground select-none">
-        {gt("PR happy")}
+        {gt`PR happy`}
       </div>
       <div className={cn("grid gap-0.5", stats.length === 4 ? "grid-cols-2" : "grid-cols-3")}>
         {stats.map((stat, index) => (

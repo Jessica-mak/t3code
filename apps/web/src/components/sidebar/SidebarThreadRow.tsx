@@ -83,6 +83,7 @@ import { useUiStateStore } from "../../uiStateStore";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useNowSecond } from "../../hooks/useNowSecond";
+import { useClientSettings } from "../../hooks/useSettings";
 import { vcsEnvironment, vcsBranchRevalidation } from "../../state/vcs";
 import { useSidebarLinkedIssueState } from "../../state/issues";
 import { useEnvironmentQuery } from "../../state/query";
@@ -139,6 +140,7 @@ import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ChatCompanion } from "./ChatCompanion";
 import {
   SidebarThreadHostPressureIcon,
   SidebarThreadHostPressureLine,
@@ -822,6 +824,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   );
   // A preview row draws from its thread alone: its sample checkouts and links don't exist.
   const leaseLiveStatus = leased && !props.preview;
+  const chatCompanionEnabled = useClientSettings((settings) => settings.chatCompanionEnabled);
   const { revealRef } = props;
   const rowRef = (row: HTMLElement | null) => {
     const stopReveal = row === null ? undefined : revealRef?.(row, threadKey);
@@ -973,6 +976,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         }
       : runStatus;
   const isWokeStatus = topStatus?.icon === "woke";
+  const statusIcon = topStatus?.icon;
+  const companionIcon =
+    chatCompanionEnabled &&
+    (statusIcon === "working" || statusIcon === "waiting" || statusIcon === "done") ? (
+      <ChatCompanion state={statusIcon} animate={leaseLiveStatus} />
+    ) : null;
 
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
     effectiveEnvMode: thread.worktreePath === null ? "local" : "worktree",
@@ -1516,7 +1525,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       />
     ) : (
       <span className={cn("inline-flex items-center gap-1 font-medium", topStatus.className)}>
-        <TopStatusIcon icon={topStatus.icon} className="size-4" />
+        {companionIcon ?? <TopStatusIcon icon={topStatus.icon} className="size-4" />}
         {/* Not a live region: a collapsed sidebar is inert, so
             BackgroundThreadAnnouncer and the open thread's
             timeline speak status changes instead. */}
@@ -1854,7 +1863,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         topStatus.className,
                       )}
                     >
-                      <TopStatusIcon icon={topStatus.icon} className="size-3" />
+                      {companionIcon ?? <TopStatusIcon icon={topStatus.icon} className="size-3" />}
                       {topStatus.label}
                     </span>
                   ) : (

@@ -24,6 +24,7 @@ import {
   type LocalApi,
   ProjectId,
   ProviderInstanceId,
+  RunId,
   ThreadId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
@@ -39,7 +40,11 @@ import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { makeThreadFixture } from "../test-fixtures";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
-import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
+import {
+  __setClientSettingsForTests,
+  getClientSettings,
+  persistClientSettingsPatch,
+} from "../hooks/useSettings";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { I18nProvider } from "../i18n/I18nProvider";
 import { settleAndAdvance } from "../settleAndAdvance";
@@ -298,6 +303,79 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
     title: `Thread ${index}`,
   });
 }
+
+it.each([true, false])("shows companions in chat status slots (folders: %s)", async (folders) => {
+  using stack = new DisposableStack();
+  const previousSettings = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previousSettings));
+  const settings = {
+    ...DEFAULT_CLIENT_SETTINGS,
+    boringSidebarEnabled: folders,
+    sidebarWorkingShelfEnabled: false,
+    chatCompanionEnabled: true,
+  };
+  __setClientSettingsForTests(settings);
+  const web = project("web");
+  const statuses = ["Working", "Waiting", "Done"] as const;
+  const runtime = {
+    status: "running" as const,
+    activeRunId: null,
+    providerInstanceId: ProviderInstanceId.make("codex"),
+    providerName: "Codex",
+    lastError: null,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+  const threads = [
+    { ...threadShell(web.id, 0), runtime },
+    { ...threadShell(web.id, 1), runtime, blockedOnThreadWait: true },
+    {
+      ...threadShell(web.id, 2),
+      lastVisitedAt: "2026-01-01T00:00:00.000Z",
+      latestRun: {
+        runId: RunId.make("completed-run"),
+        status: "completed" as const,
+        assistantMessageId: null,
+        requestedAt: "2026-01-01T00:00:00.000Z",
+        startedAt: "2026-01-01T00:00:01.000Z",
+        completedAt: "2026-01-01T00:00:02.000Z",
+      },
+    },
+  ];
+  vi.mocked(useProjects).mockReturnValue([web]);
+  vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+  vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+  vi.mocked(useHandleNewThread).mockReturnValue({
+    activeDraftThread: null,
+    activeThread: null,
+    defaultProjectRef: scopeProjectRef(web.environmentId, web.id),
+    defaultProjectFallbackReady: true,
+    handleNewThread: vi.fn(),
+    routeDraftId: null,
+    routeThreadRef: null,
+  });
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+
+  for (const [index, status] of statuses.entries()) {
+    const row = screen.getByRole("button", { name: new RegExp(`Thread ${index}.*${status}`) });
+    await expect.element(row.getByText(status, { exact: true })).toBeVisible();
+    const marker = row.element().querySelector(`[data-chat-companion="${status.toLowerCase()}"]`);
+    expect(marker?.querySelector("source")?.media).toBe("(prefers-reduced-motion: reduce)");
+    const image = marker?.querySelector("img");
+    await expect.poll(() => image?.naturalWidth).toBe(112);
+  }
+
+  await act(() => persistClientSettingsPatch({ chatCompanionEnabled: false }, async () => {}));
+  await expect
+    .poll(() => screen.container.querySelectorAll("[data-chat-companion]"))
+    .toHaveLength(0);
+  for (const status of statuses) {
+    await expect.element(screen.getByText(status, { exact: true })).toBeVisible();
+  }
+});
 
 describe("sidebar project labels for older records", () => {
   it.each(["repository", "repository_path", "separate"] as const)(

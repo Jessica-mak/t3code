@@ -1275,8 +1275,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     />
   ) : companionIcon ? (
     <span className={cn("flex items-center gap-1", titleFlex)}>
-      {titleText}
       {companionIcon}
+      {titleText}
     </span>
   ) : (
     titleText

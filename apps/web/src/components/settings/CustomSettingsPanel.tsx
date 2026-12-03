@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
+import { useRef } from "react";
 
 import { isElectron } from "../../env";
 import {
@@ -8,6 +9,7 @@ import {
   useClientSettings,
 } from "../../hooks/useSettings";
 import { useRightPanelStore } from "../../rightPanelStore";
+import { playPrMergedClip, savePrMergedClip, usePrMergedClip } from "../../state/prMergedClip";
 import {
   PR_HAPPY_THREAD_DETAILS_ITEM,
   resolveThreadDetailsVisibility,
@@ -99,6 +101,9 @@ export function CustomSettingsPanel() {
           }
         />
       </SettingsSection>
+      <SettingsSection title={gt`Pull requests`}>
+        <PrMergedClipRow />
+      </SettingsSection>
       <SettingsSection title={gt`Thread details`}>
         <SettingsRow
           {...searchableSetting("pr-happy")}
@@ -123,6 +128,75 @@ export function CustomSettingsPanel() {
         {isElectron ? <DockedThreadDetailsRow /> : null}
       </SettingsSection>
     </SettingsPageContainer>
+  );
+}
+
+function PrMergedClipRow() {
+  const gt = useGT();
+  const searchableSetting = useSearchableSetting();
+  const { clip, busy } = usePrMergedClip();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const previewTarget = useRef<HTMLDivElement>(null);
+
+  async function save(file: File | null) {
+    if (!(await savePrMergedClip(file))) {
+      toastManager.add({ type: "error", title: gt`Setting not saved` });
+    }
+  }
+
+  async function preview() {
+    const target = previewTarget.current;
+    if (target && (await playPrMergedClip(target)) === "unplayable") {
+      toastManager.add({ type: "error", title: gt`Could not play this clip` });
+    }
+  }
+
+  return (
+    <>
+      <SettingsRow
+        {...searchableSetting("pr-merged-clip")}
+        description={gt`Play a local video or animated image once in the background when a tracked pull request merges.`}
+        control={
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <input
+              ref={fileInput}
+              type="file"
+              accept="video/*,image/gif,image/webp,image/png,image/apng,image/avif"
+              hidden
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (file !== undefined) void save(file);
+              }}
+            />
+            {clip ? (
+              <span className="max-w-36 wrap-anywhere text-xs text-muted-foreground">
+                {clip.name}
+              </span>
+            ) : null}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => fileInput.current?.click()}
+            >
+              {gt`Choose clip`}
+            </Button>
+            {clip ? (
+              <>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => void preview()}>
+                  {gt`Preview clip`}
+                </Button>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => void save(null)}>
+                  {gt`Remove clip`}
+                </Button>
+              </>
+            ) : null}
+          </div>
+        }
+      />
+      <div ref={previewTarget} className="empty:hidden" />
+    </>
   );
 }
 

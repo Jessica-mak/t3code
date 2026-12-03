@@ -61,6 +61,7 @@ import { pullRequestChecksState } from "../components/pullRequest/pullRequestPre
 import { useGuideRunStore } from "../components/pullRequest/guide/guideRunStore";
 import { formatEnvironmentQueryError } from "./query";
 import { environmentProjects } from "./projects";
+import { loadPrMergedClip, recordPrMergedClipState } from "./prMergedClip";
 import { environmentThreadShells } from "./threads";
 
 export interface ObservedPullRequestSummary {
@@ -285,15 +286,33 @@ function recordObservation(
   });
 }
 
+function observeMergeState(
+  summary: PullRequestSummary,
+  state = summary.state,
+  mergedAt = summary.mergedAt,
+): void {
+  const link = sourceControlClients.parseChangeRequestUrl(summary.url)?.link;
+  recordPrMergedClipState(
+    link === undefined ? summary.url : threadPullRequestKeyOf(link),
+    state,
+    mergedAt,
+  );
+}
+
 function observePullRequestSummary(
   registry: AtomRegistry.AtomRegistry,
   key: string,
   summary: PullRequestSummary,
   observedAt: number,
 ): void {
-  recordObservation(registry, key, (current) =>
-    observePullRequestMetadata(current, { summary, observedAt }),
-  );
+  recordObservation(registry, key, (current) => {
+    const next = observePullRequestMetadata(current, { summary, observedAt });
+    if (next.metadata !== current.metadata && next.metadata !== null) {
+      const observed = next.metadata.summary;
+      observeMergeState(observed, observed.state, observed.mergedAt ?? observed.updatedAt);
+    }
+    return next;
+  });
 }
 
 // Reading localStorage throws where the browser blocks storage; that must not break the page.
@@ -492,9 +511,12 @@ export const pullRequestEnvironment = createPullRequestEnvironmentAtoms(connecti
           newestPullRequestSummary(saved, observedPullRequestSummary(current)),
           [edit],
         );
-        return summary === null ? current : { ...current, metadata: { summary, observedAt } };
+        if (summary === null) return current;
+        if (edit.state !== undefined) observeMergeState(summary);
+        return { ...current, metadata: { summary, observedAt } };
       });
     }),
+  actionReply: (_target, summary) => Effect.sync(() => observeMergeState(summary)),
   filesViewed: (target, answer) =>
     Effect.sync(() => {
       for (const listener of filesViewedAnswerListeners.get(filesViewedAnswerKey(target)) ?? [])
@@ -531,12 +553,17 @@ export const pullRequestEnvironment = createPullRequestEnvironmentAtoms(connecti
       recordObservation(
         registry,
         checkoutObservationKey(registry, environmentId, input),
-        (current) =>
-          observePullRequestChecks(current, {
+        (current) => {
+          const next = observePullRequestChecks(current, {
             checksState: pullRequestChecksState(checks.checks),
             readAt: checks.observedAt,
             observedAt,
-          }),
+          });
+          if (next !== current && current.metadata !== null && checks.state === "merged") {
+            observeMergeState(current.metadata.summary, checks.state);
+          }
+          return next;
+        },
       );
     }),
   // Covers runs started elsewhere (another client, an agent) as well as this client's own.
@@ -609,6 +636,22 @@ const savedPullRequestSummariesAtom = Atom.make((get) => {
   }
   return summaries;
 });
+
+export function startPrMergedClipTracking(): void {
+  void loadPrMergedClip();
+  let previous = new Map<string, PullRequestSummary>();
+  appAtomRegistry.subscribe(
+    savedPullRequestSummariesAtom,
+    (summaries) => {
+      for (const [key, summary] of summaries) {
+        if (previous.get(key)?.state === summary.state) continue;
+        observeMergeState(summary);
+      }
+      previous = summaries;
+    },
+    { immediate: true },
+  );
+}
 
 const savedPullRequestSummaryAtom = Atom.family((key: string) =>
   Atom.make((get) => get(savedPullRequestSummariesAtom).get(key) ?? null).pipe(

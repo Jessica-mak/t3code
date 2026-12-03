@@ -416,6 +416,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("custom folders threads move to folder project workspace organize")],
   },
   {
+    id: "pr-merged-clip",
+    title: msg("PR merged clip"),
+    to: "/settings/custom",
+  },
+  {
     id: "pr-happy",
     title: msg("PR Health"),
     to: "/settings/custom",

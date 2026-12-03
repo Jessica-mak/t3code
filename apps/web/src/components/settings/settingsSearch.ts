@@ -411,7 +411,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "pr-happy",
-    title: msg("PR Happy"),
+    title: msg("PR Health"),
     to: "/settings/custom",
     searchTerms: [msg("pull request continuous integration ci cd qa checks review deploy")],
   },

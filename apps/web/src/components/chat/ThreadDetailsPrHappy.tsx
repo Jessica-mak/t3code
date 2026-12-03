@@ -588,7 +588,7 @@ export function ThreadDetailsPrHappy({
   return (
     <div data-thread-details-pr-happy className="flex flex-col pb-1">
       <div className="px-2.5 pt-1.5 pb-0.5 text-2xs font-medium text-muted-foreground select-none">
-        {gt`PR happy`}
+        {gt`PR Health`}
       </div>
       <div className={cn("grid gap-0.5", stats.length === 4 ? "grid-cols-2" : "grid-cols-3")}>
         {stats.map((stat, index) => (

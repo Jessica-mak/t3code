@@ -4,7 +4,7 @@ import { msg } from "gt-react";
 
 export const PR_HAPPY_THREAD_DETAILS_ITEM = {
   id: "prHappy",
-  label: msg("PR happy"),
+  label: msg("PR Health"),
   defaultVisible: true,
 } as const;
 

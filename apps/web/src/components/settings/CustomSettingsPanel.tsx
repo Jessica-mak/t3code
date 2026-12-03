@@ -61,7 +61,7 @@ export function CustomSettingsPanel() {
           description={gt`Show CI/CD, QA, review, and deploy status for Next Verse pull requests.`}
           control={
             <Switch
-              aria-label={gt`PR Happy`}
+              aria-label={gt`PR Health`}
               checked={prHappyEnabled}
               onCheckedChange={(checked) =>
                 persistClientSettingsUpdate((settings) => ({

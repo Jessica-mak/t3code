@@ -62,7 +62,7 @@ export function MarkdownCodeBlockFrame({
   fenceTitle: string | null;
   theme: "light" | "dark";
   wrapped?: boolean;
-  /** Prose reads in the body font, in an outlined box instead of a filled code surface. */
+  /** Prose sits in an outlined box instead of a filled code surface. */
   prose?: boolean;
   title?: React.ReactNode;
   actions?: React.ReactNode;
@@ -77,11 +77,12 @@ export function MarkdownCodeBlockFrame({
       className={cn(
         "chat-markdown-codeblock my-[0.65rem] text-start overflow-hidden rounded-lg border border-border/70",
         prose
-          ? "relative isolate leading-relaxed"
+          ? "relative isolate"
           : "bg-secondary leading-snug dark:border-transparent dark:bg-input/32",
       )}
-      data-language={language}
-      data-wrap={wrapped ? "true" : "false"}
+      // Styles keyed on these reach every code block nested in rendered prose.
+      data-language={prose ? undefined : language}
+      data-wrap={prose ? undefined : wrapped ? "true" : "false"}
       data-prose={prose ? "" : undefined}
     >
       <div
@@ -172,7 +173,7 @@ export function MarkdownCodeBlock({
   viewToggle?: ReactNode;
   canWrap?: boolean;
   diagram?: boolean;
-  /** Plain prose: body font, always wrapped, no language label. */
+  /** Prose rendered as Markdown, so it needs no language label or wrap toggle. */
   prose?: boolean;
   /** Folds a block taller than about 40 lines of code to its first 20, behind Show more. */
   foldLongCode?: boolean;
@@ -252,7 +253,7 @@ export function MarkdownCodeBlock({
       language={language}
       fenceTitle={fenceTitle}
       theme={theme}
-      wrapped={prose || (canWrap && wrapped)}
+      wrapped={canWrap && wrapped}
       prose={prose}
       headerProps={THREAD_FIND_IGNORE_PROPS}
       actions={

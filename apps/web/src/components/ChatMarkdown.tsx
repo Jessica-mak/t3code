@@ -247,7 +247,7 @@ const isAssetNotFoundError = Schema.is(AssetWorkspaceAssetNotFoundError);
 interface ChatMarkdownProps {
   renderInsights?: boolean;
   previewMarkdownFences?: boolean;
-  /** For reading a whole document: prose fences read as text and long code blocks fold. */
+  /** For reading a whole document: prose fences render as Markdown and long code blocks fold. */
   documentCodeBlocks?: boolean;
   /** Compact markdown transforms remove blocks before rendering inside a label. */
   inline?: boolean;
@@ -1960,7 +1960,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
         prose={prose}
         foldLongCode={documentCodeBlocks}
       >
-        {prose ? <pre {...props}>{children}</pre> : highlightedCode}
+        {prose ? <ProseFenceMarkdown code={codeBlock.code} /> : highlightedCode}
       </MarkdownCodeBlock>
     );
   },
@@ -2029,6 +2029,30 @@ function PreviewableMarkdownFence({
         children
       )}
     </MarkdownCodeBlock>
+  );
+}
+
+/** Prose in a document's plain-text fence, such as a logged prompt, is usually Markdown itself. */
+function ProseFenceMarkdown({ code }: { code: string }) {
+  const { agentDirectories, cwd, expandMedia, headingLevelOffset, imageBaseDir, threadRef } = use(
+    ChatMarkdownRendererContext,
+  );
+  return (
+    <ChatMarkdown
+      text={code}
+      cwd={cwd}
+      agentDirectories={agentDirectories}
+      threadRef={threadRef}
+      imageBaseDir={imageBaseDir}
+      headingLevelOffset={headingLevelOffset}
+      onImageExpand={expandMedia}
+      lineBreaks
+      // Tags such as <example> in a logged prompt are words to read, not markup.
+      parseRawHtml={false}
+      documentCodeBlocks
+      // The end padding keeps text clear of the copy button floating over the corner.
+      className="py-3 ps-3.5 pe-10"
+    />
   );
 }
 

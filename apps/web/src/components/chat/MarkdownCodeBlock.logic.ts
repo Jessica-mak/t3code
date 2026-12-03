@@ -20,7 +20,7 @@ const PLAIN_TEXT_FENCE_LANGUAGES = new Set(["text", "txt", "plain", "plaintext"]
 // columns that only a monospace font keeps. Two spaces after a sentence are a typing habit.
 const MONOSPACE_LAYOUT = /[\u2500-\u259F]|[^\s.!?] {2,}\S|\S\t/;
 
-/** Whether a fence holds plain prose, which reads better in the body font. */
+/** Whether a plain-text fence holds prose, which reads better rendered than as code. */
 export function isProseFence(language: string, code: string): boolean {
   return PLAIN_TEXT_FENCE_LANGUAGES.has(language.toLowerCase()) && !MONOSPACE_LAYOUT.test(code);
 }

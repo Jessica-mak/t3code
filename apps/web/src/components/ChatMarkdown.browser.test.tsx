@@ -431,6 +431,30 @@ describe("Markdown fence previews", () => {
     await screen.rerender(<ChatMarkdown cwd="/tmp/project" text={text} previewMarkdownFences />);
     expect(buttonsLabelled(screen.container, "Show rendered markdown")).toHaveLength(1);
   });
+
+  it("renders a document's prose fence as Markdown with tags kept as words", async () => {
+    setup();
+    const text = "```text\n# Watering\n\nKeep <example> as words.\n```";
+    await using screen = await renderText(text);
+    const heading = screen.getByRole("heading", { name: "Watering" });
+    await expect.element(screen.getByRole("button", { name: "Copy code" })).toBeVisible();
+    await expect.element(heading).not.toBeInTheDocument();
+
+    await screen.rerender(<ChatMarkdown cwd="/tmp/project" text={text} documentCodeBlocks />);
+    await expect.element(heading).toBeVisible();
+    await expect.element(screen.getByText("Keep <example> as words.")).toBeVisible();
+  });
+
+  it("lets code inside a document's prose fence turn its own wrapping off", async () => {
+    setup();
+    await using screen = await renderText(
+      "````text\nPlant it:\n\n```ts\nconst row = 4;\n```\n````",
+      { documentCodeBlocks: true },
+    );
+    await screen.getByRole("button", { name: "Disable line wrap" }).click();
+    const code = screen.container.querySelector("[data-prose] pre");
+    expect(code && getComputedStyle(code).whiteSpace).toBe("pre");
+  });
 });
 
 describe("ChatMarkdown favicon privacy", () => {

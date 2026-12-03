@@ -769,7 +769,7 @@ describe("sidebar folders in projects", () => {
       routeDraftId: null,
       routeThreadRef: threadRef,
     });
-    const show = vi.fn().mockResolvedValueOnce("new-folder");
+    const show = vi.fn().mockResolvedValue(null).mockResolvedValueOnce("new-folder");
     vi.mocked(readLocalApi).mockReturnValue({ contextMenu: { show } } as unknown as LocalApi);
     await using screen = await render(
       <SidebarProvider>
@@ -818,6 +818,35 @@ describe("sidebar folders in projects", () => {
         }),
       ]),
     );
+    await expect
+      .element(threadRow)
+      .toHaveAttribute(
+        "data-sidebar-parent",
+        folderRow.element().getAttribute("data-sidebar-row")!,
+      );
+
+    await act(() =>
+      persistClientSettingsPatch({ sidebarThreadFoldersEnabled: false }, async () => {}),
+    );
+    await expect.element(folderRow).not.toBeInTheDocument();
+    await expect.element(threadRow).toHaveAttribute("data-sidebar-parent", scopeRow);
+    await userEvent.click(projectRow, { button: "right" });
+    expect(show).toHaveBeenLastCalledWith(
+      expect.not.arrayContaining([expect.objectContaining({ id: "new-folder" })]),
+      expect.anything(),
+      expect.anything(),
+    );
+    await userEvent.click(threadRow, { button: "right" });
+    expect(show).toHaveBeenLastCalledWith(
+      expect.not.arrayContaining([expect.objectContaining({ label: "Move to folder" })]),
+      expect.anything(),
+      expect.anything(),
+    );
+
+    await act(() =>
+      persistClientSettingsPatch({ sidebarThreadFoldersEnabled: true }, async () => {}),
+    );
+    await expect.element(folderRow).toBeVisible();
     await expect
       .element(threadRow)
       .toHaveAttribute(

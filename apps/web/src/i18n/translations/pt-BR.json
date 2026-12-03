@@ -20655,7 +20655,6 @@
   "621bd3cfb98d4ac9": "vermelho verde azul laranja adições exclusões alterações contagens paleta daltonismo",
   "a85e5014889a9732": "largo largura total coluna layout mensagens editor de mensagens monitor",
   "43641551d79f7e37": "largo largura total em linha página renderizar gráfico painel artefato centralizado",
-  "ebbea5e8a96a6fb5": "pet pixel art volleyball chat status",
   "817c75fd131771b6": "personalizar mostrar ocultar painel cartão ambiente editor scripts branch pull request git alterações servidores automações linhagem uso limites 5 horas semanal cota tokens janela de contexto",
   "5b0e2687bc15a535": "Linhas de thread da barra lateral",
   "b5c67211f1634ede": "personalizar layout barra lateral thread linha cartão branch worktree ambiente máquina projeto pull request issues terminais agentes ocultar mover",
@@ -22304,5 +22303,15 @@
   "8a7fde7c3ead39fc": "Guia de revisão pronto",
   "6d7f7e9d1c304fbf": "O guia de revisão falhou",
   "3c0251c48f1b09b1": "Abrir guia",
-  "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão"
+  "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão",
+  "d1990896ed2329e0": "Group chats in folders, including inside projects. Turning this off keeps your saved folders and assignments.",
+  "4718fd08d5b669b1": "Sidebar folders",
+  "e5fcb009dad7fcc7": "Show CI/CD, QA, review, and deploy status for Next Verse pull requests.",
+  "cba4fdf479433e7e": "PR Happy",
+  "588002b18436fc96": "Keep Thread Details visible on the right across all desktop chats.",
+  "2fde7bb92d680011": "Docked thread details",
+  "ae76c4633cf327e2": "pet pixel art volleyball haikyu chat status",
+  "10289fcbe3a593bd": "custom folders threads move to folder project workspace organize",
+  "e1d68bc64c31da2f": "pull request continuous integration ci cd qa checks review deploy",
+  "516aa0fa42d2f39b": "pin show hide right hand side panel all chats"
 }

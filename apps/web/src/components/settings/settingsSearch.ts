@@ -39,6 +39,7 @@ export type SettingsPath =
   | "/settings/secrets"
   | "/settings/maintenance"
   | "/settings/labs"
+  | "/settings/custom"
   | "/settings/about"
   | "/settings/archived";
 
@@ -117,6 +118,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/secrets": msg("Secrets"),
   "/settings/maintenance": msg("Maintenance"),
   "/settings/labs": msg("Labs"),
+  "/settings/custom": msg("Custom"),
   "/settings/about": msg("About"),
   "/settings/voice": msg("Voice"),
   "/settings/archived": msg("Archive"),
@@ -171,7 +173,13 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   {
     heading: msg("More"),
     headingHidden: true,
-    paths: ["/settings/maintenance", "/settings/labs", "/settings/about", "/settings/archived"],
+    paths: [
+      "/settings/maintenance",
+      "/settings/labs",
+      "/settings/custom",
+      "/settings/about",
+      "/settings/archived",
+    ],
   },
 ];
 
@@ -392,8 +400,27 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "chat-companion",
     title: msg("Chat Companion"),
-    to: "/settings/appearance",
-    searchTerms: [msg("pet pixel art volleyball chat status")],
+    to: "/settings/custom",
+    searchTerms: [msg("pet pixel art volleyball haikyu chat status")],
+  },
+  {
+    id: "sidebar-thread-folders",
+    title: msg("Sidebar folders"),
+    to: "/settings/custom",
+    searchTerms: [msg("custom folders threads move to folder project workspace organize")],
+  },
+  {
+    id: "pr-happy",
+    title: msg("PR Happy"),
+    to: "/settings/custom",
+    searchTerms: [msg("pull request continuous integration ci cd qa checks review deploy")],
+  },
+  {
+    id: "docked-thread-details",
+    title: msg("Docked thread details"),
+    to: "/settings/custom",
+    desktopOnly: true,
+    searchTerms: [msg("pin show hide right hand side panel all chats")],
   },
   {
     id: "thread-details-items",
@@ -1594,6 +1621,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/scheduled-tasks": null,
   "/settings/maintenance": null,
   "/settings/labs": null,
+  "/settings/custom": null,
   "/settings/about": null,
   "/settings/archived": "project-defaults",
 };

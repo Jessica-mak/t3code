@@ -345,17 +345,6 @@ export function AppearanceSettingsPanel() {
         <ThreadDetailsItemsRow />
         <SidebarRowLayoutRow />
         <SettingsRow
-          {...searchableSetting("chat-companion")}
-          description={gt`Show the pixel-art volleyball duo beside chat names in the sidebar. The animation follows each chat's status.`}
-          control={
-            <Switch
-              aria-label={gt`Chat Companion`}
-              checked={settings.chatCompanionEnabled}
-              onCheckedChange={(chatCompanionEnabled) => updateSettings({ chatCompanionEnabled })}
-            />
-          }
-        />
-        <SettingsRow
           {...searchableSetting("effort-display")}
           description={gt`Show reasoning effort in the composer as its name, such as High, or as bars.`}
           resetAction={

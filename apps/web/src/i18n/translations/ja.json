@@ -19777,7 +19777,6 @@
   "621bd3cfb98d4ac9": "赤 緑 青 オレンジ 追加 削除 変更 件数 パレット 色覚 colorblind",
   "a85e5014889a9732": "幅 全幅 列 レイアウト メッセージ 入力欄 モニター wide width",
   "43641551d79f7e37": "幅 全幅 インライン ページ レンダリング グラフ ダッシュボード アーティファクト 中央 wide width",
-  "ebbea5e8a96a6fb5": "pet pixel art volleyball chat status",
   "817c75fd131771b6": "カスタマイズ 表示 非表示 パネル カード 環境 エディター スクリプト ブランチ プルリクエスト Git 変更 サーバー オートメーション 系譜 使用量 上限 5 時間 週間 クォータ トークン コンテキストウィンドウ panel card",
   "5b0e2687bc15a535": "サイドバーのスレッド行",
   "b5c67211f1634ede": "カスタマイズ レイアウト サイドバー スレッド 行 カード ブランチ ワークツリー 環境 マシン プロジェクト プルリクエスト イシュー ターミナル エージェント 非表示 移動",
@@ -21336,5 +21335,15 @@
   "8a7fde7c3ead39fc": "レビューガイドの準備ができました",
   "6d7f7e9d1c304fbf": "レビューガイドの作成に失敗しました",
   "3c0251c48f1b09b1": "ガイドを開く",
-  "f105ebba00bd4f07": "レビューガイドを開始できませんでした"
+  "f105ebba00bd4f07": "レビューガイドを開始できませんでした",
+  "d1990896ed2329e0": "Group chats in folders, including inside projects. Turning this off keeps your saved folders and assignments.",
+  "4718fd08d5b669b1": "Sidebar folders",
+  "e5fcb009dad7fcc7": "Show CI/CD, QA, review, and deploy status for Next Verse pull requests.",
+  "cba4fdf479433e7e": "PR Happy",
+  "588002b18436fc96": "Keep Thread Details visible on the right across all desktop chats.",
+  "2fde7bb92d680011": "Docked thread details",
+  "ae76c4633cf327e2": "pet pixel art volleyball haikyu chat status",
+  "10289fcbe3a593bd": "custom folders threads move to folder project workspace organize",
+  "e1d68bc64c31da2f": "pull request continuous integration ci cd qa checks review deploy",
+  "516aa0fa42d2f39b": "pin show hide right hand side panel all chats"
 }

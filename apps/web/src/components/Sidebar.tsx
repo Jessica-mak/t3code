@@ -1324,6 +1324,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (group)
       useUiStateStore.getState().setProjectExpanded(sidebarFolderExpansionKeys(group), true);
   };
+  const sidebarThreadFoldersEnabled = useClientSettings(
+    (settings) => settings.sidebarThreadFoldersEnabled,
+  );
   const createSidebarFolder = async (projectKey?: string) => {
     const name = await requestFolderName("create");
     if (name === null) return null;
@@ -1343,7 +1346,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           api.contextMenu.show(
             [
               { id: "new-thread", label: gt`New thread` },
-              { id: "new-folder", label: gt`New folder…` },
+              ...(sidebarThreadFoldersEnabled
+                ? [{ id: "new-folder", label: gt`New folder…` }]
+                : []),
               { id: "copy-path", label: gt`Copy path` },
               ...(canPinProject(group)
                 ? [
@@ -1381,7 +1386,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
-  const userFolders = useThreadFoldersStore((state) => state.folders);
+  const savedUserFolders = useThreadFoldersStore((state) => state.folders);
+  const userFolders = sidebarThreadFoldersEnabled ? savedUserFolders : [];
   const folderByThread = useThreadFoldersStore((state) => state.folderByThread);
   const toggleUserFolder = useThreadFoldersStore((state) => state.toggleFolder);
   const userFoldersByProjectKey = new Map<string, ThreadFolder[]>();
@@ -2981,13 +2987,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 titleRegeneration: configLoaded,
               },
               snoozePresets,
-            }).concat(threadFolderMenuItem(threadKey, threadProjectGroup)),
+            }).concat(
+              sidebarThreadFoldersEnabled
+                ? [threadFolderMenuItem(threadKey, threadProjectGroup)]
+                : [],
+            ),
             position,
             source,
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
-        if (await applyThreadFolderAction(clicked.value, [threadKey], threadProjectGroup)) return;
+        if (
+          sidebarThreadFoldersEnabled &&
+          (await applyThreadFolderAction(clicked.value, [threadKey], threadProjectGroup))
+        )
+          return;
         if (
           threadActionRequiresOperate(clicked.value) &&
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value))

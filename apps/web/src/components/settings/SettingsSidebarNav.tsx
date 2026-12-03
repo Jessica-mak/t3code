@@ -28,6 +28,7 @@ import {
   SearchIcon,
   ServerIcon,
   Settings2Icon,
+  SlidersHorizontalIcon,
   ShieldCheckIcon,
   SmartphoneIcon,
   WrenchIcon,
@@ -114,6 +115,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/secrets": KeyRoundIcon,
   "/settings/maintenance": WrenchIcon,
   "/settings/labs": FlaskConicalIcon,
+  "/settings/custom": SlidersHorizontalIcon,
   "/settings/about": InfoIcon,
   "/settings/archived": ArchiveIcon,
 };

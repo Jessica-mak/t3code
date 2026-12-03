@@ -4,6 +4,7 @@ import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import css from "../../index.css?inline";
 import { useRightPanelStore } from "../../rightPanelStore";
+import { CustomSettingsPanel } from "../settings/CustomSettingsPanel";
 import { PopoverCreateHandle } from "../ui/popover";
 import { createChatCanvasStore } from "./canvasStore";
 import { ChatCanvas } from "./ChatCanvas";
@@ -84,10 +85,13 @@ it("docks details across desktop chats and keeps them visible when the canvas na
   await screen.rerender(chat(threadB, 620));
   await expect.element(page.getByText("Details for thread-b")).toBeVisible();
 
-  const toggle = page.getByRole("button", { name: "Toggle thread details" });
-  await toggle.click();
+  await using _settings = await render(<CustomSettingsPanel />, { router: "/settings/custom" });
+  const dockSetting = page.getByRole("switch", { name: "Docked thread details" });
+  await expect.element(dockSetting).toBeChecked();
+  await dockSetting.click();
   await screen.rerender(chat(threadA, 620));
   await expect.element(details).not.toBeInTheDocument();
-  await toggle.click();
+  await page.getByRole("button", { name: "Toggle thread details" }).click();
+  await expect.element(dockSetting).toBeChecked();
   await expect.element(details).toBeVisible();
 });

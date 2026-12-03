@@ -19646,7 +19646,6 @@
   "621bd3cfb98d4ac9": "빨간색 녹색 파란색 주황색 추가 삭제 변경 개수 팔레트 색맹",
   "a85e5014889a9732": "넓게 전체 너비 열 레이아웃 메시지 입력창 모니터",
   "43641551d79f7e37": "넓게 전체 너비 인라인 페이지 렌더링 차트 대시보드 아티팩트 가운데",
-  "ebbea5e8a96a6fb5": "pet pixel art volleyball chat status",
   "817c75fd131771b6": "사용자 지정 표시 숨기기 패널 카드 환경 편집기 스크립트 브랜치 풀 리퀘스트 git 변경 사항 서버 자동화 계보 사용량 한도 5시간 주간 할당량 토큰 컨텍스트 창",
   "5b0e2687bc15a535": "사이드바 스레드 행",
   "b5c67211f1634ede": "사용자 지정 레이아웃 사이드바 스레드 행 카드 줄 브랜치 워크트리 환경 머신 프로젝트 풀 리퀘스트 이슈 터미널 에이전트 숨기기 이동",
@@ -21186,5 +21185,15 @@
   "8a7fde7c3ead39fc": "검토 가이드 준비됨",
   "6d7f7e9d1c304fbf": "검토 가이드 실패",
   "3c0251c48f1b09b1": "가이드 열기",
-  "f105ebba00bd4f07": "검토 가이드를 시작할 수 없습니다"
+  "f105ebba00bd4f07": "검토 가이드를 시작할 수 없습니다",
+  "d1990896ed2329e0": "Group chats in folders, including inside projects. Turning this off keeps your saved folders and assignments.",
+  "4718fd08d5b669b1": "Sidebar folders",
+  "e5fcb009dad7fcc7": "Show CI/CD, QA, review, and deploy status for Next Verse pull requests.",
+  "cba4fdf479433e7e": "PR Happy",
+  "588002b18436fc96": "Keep Thread Details visible on the right across all desktop chats.",
+  "2fde7bb92d680011": "Docked thread details",
+  "ae76c4633cf327e2": "pet pixel art volleyball haikyu chat status",
+  "10289fcbe3a593bd": "custom folders threads move to folder project workspace organize",
+  "e1d68bc64c31da2f": "pull request continuous integration ci cd qa checks review deploy",
+  "516aa0fa42d2f39b": "pin show hide right hand side panel all chats"
 }

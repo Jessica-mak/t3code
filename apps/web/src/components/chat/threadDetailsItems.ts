@@ -2,13 +2,19 @@ import type { ClientSettings } from "@t3tools/contracts";
 import { arrayMove } from "@dnd-kit/sortable";
 import { msg } from "gt-react";
 
+export const PR_HAPPY_THREAD_DETAILS_ITEM = {
+  id: "prHappy",
+  label: msg("PR happy"),
+  defaultVisible: true,
+} as const;
+
 // Ids are stored in client settings, so never rename one.
 export const THREAD_DETAILS_ITEMS = [
   { id: "environment", label: msg("Environment and worktree"), defaultVisible: true },
   { id: "openIn", label: msg("Open in editor"), defaultVisible: true },
   { id: "scripts", label: msg("Project scripts"), defaultVisible: true },
   { id: "branch", label: msg("Branch and pull request"), defaultVisible: true },
-  { id: "prHappy", label: msg("PR happy"), defaultVisible: true },
+  PR_HAPPY_THREAD_DETAILS_ITEM,
   { id: "gitActions", label: msg("Git actions"), defaultVisible: true },
   {
     id: "changes",

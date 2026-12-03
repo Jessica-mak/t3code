@@ -20747,7 +20747,6 @@
   "621bd3cfb98d4ac9": "rouge vert bleu orange ajouts suppressions modifications compteurs palette daltonien",
   "a85e5014889a9732": "large pleine largeur colonne mise en page messages zone de saisie écran",
   "43641551d79f7e37": "large pleine largeur intégré page rendu graphique tableau de bord artefact centré",
-  "ebbea5e8a96a6fb5": "pet pixel art volleyball chat status",
   "817c75fd131771b6": "personnaliser afficher masquer panneau carte environnement éditeur scripts branche pull request modifications git serveurs automatisations lignée utilisation limites 5 heures hebdomadaire quota jetons fenêtre de contexte",
   "5b0e2687bc15a535": "Lignes de fil de la barre latérale",
   "b5c67211f1634ede": "personnaliser disposition barre latérale fil ligne carte branche worktree environnement machine projet pull request tickets terminaux agents masquer déplacer",
@@ -22399,5 +22398,15 @@
   "8a7fde7c3ead39fc": "Guide de revue prêt",
   "6d7f7e9d1c304fbf": "Échec du guide de revue",
   "3c0251c48f1b09b1": "Ouvrir le guide",
-  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue"
+  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
+  "d1990896ed2329e0": "Group chats in folders, including inside projects. Turning this off keeps your saved folders and assignments.",
+  "4718fd08d5b669b1": "Sidebar folders",
+  "e5fcb009dad7fcc7": "Show CI/CD, QA, review, and deploy status for Next Verse pull requests.",
+  "cba4fdf479433e7e": "PR Happy",
+  "588002b18436fc96": "Keep Thread Details visible on the right across all desktop chats.",
+  "2fde7bb92d680011": "Docked thread details",
+  "ae76c4633cf327e2": "pet pixel art volleyball haikyu chat status",
+  "10289fcbe3a593bd": "custom folders threads move to folder project workspace organize",
+  "e1d68bc64c31da2f": "pull request continuous integration ci cd qa checks review deploy",
+  "516aa0fa42d2f39b": "pin show hide right hand side panel all chats"
 }

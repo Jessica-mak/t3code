@@ -237,6 +237,7 @@ import {
   extractFenceTitle,
   extractPreCodeMeta,
   isClosedCodeFence,
+  isProseFence,
   nodeToPlainText,
 } from "./chat/MarkdownCodeBlock.logic";
 import { reportMarkdownActionFailure } from "./chat/markdownActionFailure";
@@ -246,6 +247,8 @@ const isAssetNotFoundError = Schema.is(AssetWorkspaceAssetNotFoundError);
 interface ChatMarkdownProps {
   renderInsights?: boolean;
   previewMarkdownFences?: boolean;
+  /** For reading a whole document: prose fences read as text and long code blocks fold. */
+  documentCodeBlocks?: boolean;
   /** Compact markdown transforms remove blocks before rendering inside a label. */
   inline?: boolean;
   text: string;
@@ -594,6 +597,7 @@ function useChatMarkdownState(
     onTaskListChange,
     isStreaming = false,
     previewMarkdownFences = false,
+    documentCodeBlocks = false,
     skills = EMPTY_MARKDOWN_SKILLS,
     onUseArtifactTemplate,
     onRunShellCommand,
@@ -1132,6 +1136,7 @@ function useChatMarkdownState(
     mathEnabled,
     isStreaming,
     previewMarkdownFences,
+    documentCodeBlocks,
     linkTargetPreference,
     markdownFileLinkMetaByHref,
     onTaskListChange,
@@ -1878,6 +1883,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       isStreaming,
       onRunShellCommand,
       previewMarkdownFences,
+      documentCodeBlocks,
     } = use(ChatMarkdownRendererContext);
     const text = use(ChatMarkdownTextContext);
     const codeBlock = extractCodeBlock(children);
@@ -1938,6 +1944,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
         </PreviewableMarkdownFence>
       );
     }
+    const prose = documentCodeBlocks && isProseFence(language, codeBlock.code);
     return (
       <MarkdownCodeBlock
         code={codeBlock.code}
@@ -1950,8 +1957,10 @@ const CHAT_MARKDOWN_COMPONENTS = {
             : undefined
         }
         isStreaming={isStreaming}
+        prose={prose}
+        foldLongCode={documentCodeBlocks}
       >
-        {highlightedCode}
+        {prose ? <pre {...props}>{children}</pre> : highlightedCode}
       </MarkdownCodeBlock>
     );
   },

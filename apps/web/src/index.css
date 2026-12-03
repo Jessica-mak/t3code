@@ -1579,7 +1579,8 @@ html[data-theme-id] .chat-markdown pre {
   color: var(--code-foreground);
 }
 
-html[data-theme-id] :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock pre {
+html[data-theme-id] :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock pre,
+html[data-theme-id] .chat-markdown .chat-markdown-codeblock[data-prose] {
   background-color: transparent;
 }
 
@@ -2312,6 +2313,19 @@ code {
   pre {
   unicode-bidi: plaintext;
   font-variant-ligatures: none;
+}
+
+/* Document previews read prose fences like paragraphs. isProseFence leaves
+   fences that line text up in columns monospace. The end padding keeps text
+   clear of the copy button floating over the corner. */
+.chat-markdown .chat-markdown-codeblock[data-prose] :is(pre, code) {
+  font-family: inherit;
+  font-size: inherit;
+  unicode-bidi: plaintext;
+}
+
+.chat-markdown .chat-markdown-codeblock[data-prose] pre {
+  padding-right: 2.5rem;
 }
 
 /* Sent messages color prose with the message foreground, which is not chosen

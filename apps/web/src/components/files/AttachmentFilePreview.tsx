@@ -333,6 +333,7 @@ export function AttachmentFilePreview(props: {
           text={maskMarkdownFrontmatter(content.text)}
           cwd={undefined}
           className="mx-auto max-w-4xl px-6 py-5"
+          documentCodeBlocks
         />
       </ScrollArea>
     ) : (

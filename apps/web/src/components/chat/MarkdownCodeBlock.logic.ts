@@ -15,6 +15,16 @@ export function highlighterLanguageOf(language: string): string {
   return language === "gitignore" ? "ini" : language;
 }
 
+const PLAIN_TEXT_FENCE_LANGUAGES = new Set(["text", "txt", "plain", "plaintext"]);
+// Box-drawing and block characters, or runs of spaces or a tab between words, line text up in
+// columns that only a monospace font keeps. Two spaces after a sentence are a typing habit.
+const MONOSPACE_LAYOUT = /[\u2500-\u259F]|[^\s.!?] {2,}\S|\S\t/;
+
+/** Whether a fence holds plain prose, which reads better in the body font. */
+export function isProseFence(language: string, code: string): boolean {
+  return PLAIN_TEXT_FENCE_LANGUAGES.has(language.toLowerCase()) && !MONOSPACE_LAYOUT.test(code);
+}
+
 const FENCE_TITLE_ATTR_REGEX = /(?:^|\s)(?:title|file(?:name)?)=(?:"([^"]+)"|'([^']+)'|(\S+))/i;
 const FENCE_FILENAME_TOKEN_REGEX = /^[\w@][\w@./-]*\.[A-Za-z0-9]+$/;
 

@@ -1,7 +1,7 @@
 import { useGT } from "gt-react";
 import { PlayIcon, WrapTextIcon, CheckIcon, CopyIcon } from "lucide-react";
 import { toHtml } from "hast-util-to-html";
-import React, { use, useEffect, useState, type ReactNode } from "react";
+import React, { use, useEffect, useId, useState, type ReactNode } from "react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -27,6 +27,11 @@ import {
 } from "./MarkdownCodeBlock.logic";
 import { reportMarkdownActionFailure } from "./markdownActionFailure";
 import { PierreEntryIcon } from "./PierreEntryIcon";
+import { useTallEnoughToFold } from "./useTallEnoughToFold";
+
+// A folded block clips with `max-h-88`, which is 22rem: about 20 lines of code.
+const FOLDED_CODE_HEIGHT_REM = 22;
+const FOLDED_CODE_MASK = "linear-gradient(to bottom, black calc(100% - 2.5rem), transparent)";
 
 const MAX_HIGHLIGHT_CACHE_ENTRIES = 500;
 const MAX_HIGHLIGHT_CACHE_MEMORY_BYTES = 50 * 1024 * 1024;
@@ -46,6 +51,7 @@ export function MarkdownCodeBlockFrame({
   fenceTitle,
   theme,
   wrapped = true,
+  prose = false,
   title,
   actions,
   headerProps,
@@ -56,34 +62,48 @@ export function MarkdownCodeBlockFrame({
   fenceTitle: string | null;
   theme: "light" | "dark";
   wrapped?: boolean;
+  /** Prose reads in the body font, in an outlined box instead of a filled code surface. */
+  prose?: boolean;
   title?: React.ReactNode;
   actions?: React.ReactNode;
   headerProps?: React.HTMLAttributes<HTMLDivElement>;
   children: React.ReactNode;
 }) {
+  // Prose needs no "text" label, so its actions float over the corner instead of taking a row.
+  const floatingActions = prose && !fenceTitle;
   return (
     <Wrapper
       dir="ltr"
-      className="chat-markdown-codeblock my-[0.65rem] text-start overflow-hidden rounded-lg border border-border/70 bg-secondary leading-snug dark:border-transparent dark:bg-input/32"
+      className={cn(
+        "chat-markdown-codeblock my-[0.65rem] text-start overflow-hidden rounded-lg border border-border/70",
+        prose
+          ? "relative isolate leading-relaxed"
+          : "bg-secondary leading-snug dark:border-transparent dark:bg-input/32",
+      )}
       data-language={language}
       data-wrap={wrapped ? "true" : "false"}
+      data-prose={prose ? "" : undefined}
     >
       <div
         {...headerProps}
         className={cn(
           "chat-markdown-codeblock-header flex items-center justify-between gap-2 pt-1.5 pr-1.5 pb-0 pl-3 select-none",
+          // Above the fold's mask, which paints in its own layer and would take the clicks.
+          floatingActions && "absolute top-0 right-0 z-10",
           headerProps?.className,
         )}
       >
-        {title ?? (
-          <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-2xs">
-            <MarkdownCodeBlockTitleContent
-              fenceTitle={fenceTitle}
-              language={language}
-              theme={theme}
-            />
-          </span>
-        )}
+        {floatingActions
+          ? null
+          : (title ?? (
+              <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-2xs">
+                <MarkdownCodeBlockTitleContent
+                  fenceTitle={fenceTitle}
+                  language={language}
+                  theme={theme}
+                />
+              </span>
+            ))}
         {actions}
       </div>
       {children}
@@ -139,6 +159,8 @@ export function MarkdownCodeBlock({
   viewToggle,
   canWrap = true,
   diagram = false,
+  prose = false,
+  foldLongCode = false,
   children,
 }: {
   code: string;
@@ -150,6 +172,10 @@ export function MarkdownCodeBlock({
   viewToggle?: ReactNode;
   canWrap?: boolean;
   diagram?: boolean;
+  /** Plain prose: body font, always wrapped, no language label. */
+  prose?: boolean;
+  /** Folds a block taller than about 40 lines of code to its first 20, behind Show more. */
+  foldLongCode?: boolean;
   children: ReactNode;
 }) {
   const gt = useGT();
@@ -167,7 +193,15 @@ export function MarkdownCodeBlock({
   });
   const defaultWrapped = useClientSettings((settings) => settings.wordWrap);
   const [wrapOverride, setWrapOverride] = useState<boolean | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const { ref: foldContentRef, tallEnough: canFold } = useTallEnoughToFold(
+    foldLongCode,
+    FOLDED_CODE_HEIGHT_REM,
+  );
+  const foldId = useId();
+  const folded = canFold && !expanded;
   const wrapped = wrapOverride ?? defaultWrapped;
+  const canToggleWrap = canWrap && !prose;
   const wrapLabel = wrapped ? gt`Disable line wrap` : gt`Wrap lines`;
   const copyLabel = copied ? gt`Copied` : gt`Copy code`;
   const command = code.trim();
@@ -218,7 +252,8 @@ export function MarkdownCodeBlock({
       language={language}
       fenceTitle={fenceTitle}
       theme={theme}
-      wrapped={canWrap && wrapped}
+      wrapped={prose || (canWrap && wrapped)}
+      prose={prose}
       headerProps={THREAD_FIND_IGNORE_PROPS}
       actions={
         <span
@@ -226,7 +261,7 @@ export function MarkdownCodeBlock({
           role="toolbar"
           aria-label={gt`Code block actions`}
         >
-          {canWrap ? (
+          {canToggleWrap ? (
             <SharedTooltipTrigger
               label={wrapLabel}
               render={
@@ -264,7 +299,37 @@ export function MarkdownCodeBlock({
         </span>
       }
     >
-      {children}
+      {foldLongCode ? (
+        <>
+          <div
+            id={foldId}
+            className={cn(folded && "max-h-88 overflow-hidden")}
+            style={
+              folded
+                ? { WebkitMaskImage: FOLDED_CODE_MASK, maskImage: FOLDED_CODE_MASK }
+                : undefined
+            }
+          >
+            <div ref={foldContentRef}>{children}</div>
+          </div>
+          {canFold ? (
+            <div className="px-1.5 pb-1.5 select-none">
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost-muted"
+                aria-expanded={expanded}
+                aria-controls={foldId}
+                onClick={() => setExpanded(!expanded)}
+              >
+                {expanded ? gt`Show less` : gt`Show more`}
+              </Button>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        children
+      )}
     </MarkdownCodeBlockFrame>
   );
 }

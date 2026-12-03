@@ -9,7 +9,7 @@ const FOLDED_HEIGHT_REM = 11;
  * Put `ref` on the unclipped content inside a fold. `tallEnough` is true when that content is at
  * least twice the folded height, so opening a fold always at least doubles what was on screen.
  */
-export function useTallEnoughToFold(enabled = true) {
+export function useTallEnoughToFold(enabled = true, foldedHeightRem = FOLDED_HEIGHT_REM) {
   const ref = useRef<HTMLDivElement>(null);
   const [tallEnough, setTallEnough] = useState(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the fold depends on the rendered height, which only the DOM knows
@@ -21,8 +21,8 @@ export function useTallEnoughToFold(enabled = true) {
     return observeResize(content, (entries) => {
       const height = entries.at(-1)?.borderBoxSize[0]?.blockSize ?? content.offsetHeight;
       const remPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      setTallEnough(height >= FOLDED_HEIGHT_REM * 2 * remPx);
+      setTallEnough(height >= foldedHeightRem * 2 * remPx);
     });
-  }, [enabled]);
+  }, [enabled, foldedHeightRem]);
   return { ref, tallEnough: enabled && tallEnough };
 }

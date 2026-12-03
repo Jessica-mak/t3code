@@ -48,17 +48,21 @@ import {
 } from "./themePalette";
 
 const BACKGROUND = "--theme-background-image";
+const DIM = "--theme-background-dim";
 const image = new Blob(["image"], { type: "image/png" });
 const offline = () => Promise.reject(new TypeError("Failed to fetch"));
 const loaded = async () => ({ ok: true, blob: async () => image });
 
-function setup(storage: Record<string, string> = {}) {
+function setup(storage: Record<string, string> = {}, defaultDim = "") {
   vi.useFakeTimers();
   const properties = new Map<string, string>();
   const browser = Object.assign(new EventTarget(), {
     localStorage: { getItem: (key: string) => storage[key] ?? null },
   });
   vi.stubGlobal("window", browser);
+  vi.stubGlobal("getComputedStyle", () => ({
+    getPropertyValue: (name: string) => properties.get(name) ?? (name === DIM ? defaultDim : ""),
+  }));
   invalidateCustomThemes();
   vi.stubGlobal("document", {
     documentElement: {
@@ -90,6 +94,21 @@ function setup(storage: Record<string, string> = {}) {
 }
 
 describe("theme backgrounds", () => {
+  it.each(["0.9", ""])(
+    "restores a dim override only with a theme default of %j",
+    async (defaultDim) => {
+      using t = setup({ "t3:theme-background-dim:nightfall": "0.7" }, defaultDim);
+      t.fetchBackground.mockImplementation(loaded);
+      applyThemeBackground("nightfall");
+      expect(t.properties.has(DIM)).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.properties.get(DIM)).toBe(defaultDim ? "0.7" : undefined);
+      applyThemeBackground(undefined);
+      expect(t.properties.has(DIM)).toBe(false);
+    },
+  );
+
   it("retries a failed download after 1, 2, 4 and 8 seconds", async () => {
     using t = setup();
     t.fetchBackground

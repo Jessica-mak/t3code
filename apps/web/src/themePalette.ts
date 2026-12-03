@@ -1788,7 +1788,6 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
   const palette = getThemeDefinition(theme);
   setAppliedThemeSyntax(palette?.syntax);
   applyThemeCss(palette?.css);
-  applyThemeBackground(palette?.id);
 
   if (palette) {
     root.dataset.themeId = palette.id;
@@ -1798,6 +1797,7 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
       root.style.setProperty(APP_THEME_VARIABLES[role], value);
     }
     applyContextChipVariables(root, colors);
+    applyThemeBackground(palette.id);
     return;
   }
 
@@ -1806,6 +1806,7 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
     root.style.removeProperty(variable);
   }
   applyContextChipVariables(root, getStandardPaintedThemeColors(appearance ?? "light"));
+  applyThemeBackground(undefined);
 }
 
 export function resolveThemeAppearance(

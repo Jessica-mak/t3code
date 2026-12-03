@@ -2786,6 +2786,21 @@ code {
   border-radius: var(--control-radius);
 }
 
+.theme-background-dim-preview {
+  --preview-tint: var(--theme-background-tint, var(--background));
+  border-radius: var(--control-radius);
+  background:
+    linear-gradient(
+      oklch(from var(--preview-tint) l c h / var(--theme-background-dim)),
+      oklch(
+        from var(--preview-tint) l c h /
+          min(1, calc(var(--theme-background-dim) + var(--theme-background-dim-step, 0.03)))
+      )
+    ),
+    var(--theme-background-image) center / cover no-repeat,
+    var(--background);
+}
+
 html[data-pr-merged-clip-playing] #root {
   position: relative;
 }

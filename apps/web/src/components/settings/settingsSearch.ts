@@ -416,6 +416,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("custom folders threads move to folder project workspace organize")],
   },
   {
+    id: "background-dim",
+    title: msg("Background dim"),
+    to: "/settings/custom",
+    searchTerms: [msg("wallpaper brightness")],
+  },
+  {
     id: "pr-merged-clip",
     title: msg("PR merged clip"),
     to: "/settings/custom",

@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
-import { useRef } from "react";
+import { type CSSProperties, useRef } from "react";
 
 import { isElectron } from "../../env";
 import {
@@ -10,6 +10,14 @@ import {
 } from "../../hooks/useSettings";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { playPrMergedClip, savePrMergedClip, usePrMergedClip } from "../../state/prMergedClip";
+import {
+  clampThemeBackgroundDim,
+  MAX_THEME_BACKGROUND_DIM,
+  MIN_THEME_BACKGROUND_DIM,
+  previewThemeBackgroundDim,
+  saveThemeBackgroundDim,
+  useThemeBackgroundDim,
+} from "../../themeBackgroundDim";
 import {
   PR_HAPPY_THREAD_DETAILS_ITEM,
   resolveThreadDetailsVisibility,
@@ -101,6 +109,7 @@ export function CustomSettingsPanel() {
           }
         />
       </SettingsSection>
+      <BackgroundDimSection />
       <SettingsSection title={gt`Pull requests`}>
         <PrMergedClipRow />
       </SettingsSection>
@@ -128,6 +137,75 @@ export function CustomSettingsPanel() {
         {isElectron ? <DockedThreadDetailsRow /> : null}
       </SettingsSection>
     </SettingsPageContainer>
+  );
+}
+
+function BackgroundDimSection() {
+  const gt = useGT();
+  const searchableSetting = useSearchableSetting();
+  const setting = searchableSetting("background-dim");
+  const dim = useThemeBackgroundDim();
+  const themeId = dim?.themeId;
+  const sliderValue = clampThemeBackgroundDim(dim?.value ?? MIN_THEME_BACKGROUND_DIM);
+  const progress =
+    (sliderValue - MIN_THEME_BACKGROUND_DIM) /
+    (MAX_THEME_BACKGROUND_DIM - MIN_THEME_BACKGROUND_DIM);
+
+  return (
+    <SettingsSection title={gt`Theme`}>
+      <SettingsRow
+        {...setting}
+        description={dim ? undefined : gt`The current theme has no adjustable background.`}
+        control={
+          dim && (
+            <div className="flex w-full items-start gap-3 sm:w-64">
+              <div className="min-w-0 flex-1 space-y-1">
+                <input
+                  key={dim.themeId}
+                  ref={(input) => {
+                    if (!input || themeId === undefined) return;
+                    // React's range onChange fires during dragging. Native change fires on commit.
+                    const commit = () => saveThemeBackgroundDim(themeId, input.valueAsNumber);
+                    input.addEventListener("change", commit);
+                    return () => input.removeEventListener("change", commit);
+                  }}
+                  aria-label={setting.title}
+                  className="settings-slider w-full"
+                  min={MIN_THEME_BACKGROUND_DIM}
+                  max={MAX_THEME_BACKGROUND_DIM}
+                  onInput={(event) =>
+                    previewThemeBackgroundDim(dim.themeId, event.currentTarget.valueAsNumber)
+                  }
+                  step={0.01}
+                  style={{ "--settings-slider-progress": `${progress * 100}%` } as CSSProperties}
+                  type="range"
+                  value={sliderValue}
+                />
+                <div className="flex justify-between gap-2 text-xs text-muted-foreground">
+                  <span>{gt`Brighter`}</span>
+                  <span>{gt`Darker`}</span>
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={dim.override === null}
+                onClick={() => saveThemeBackgroundDim(dim.themeId, null)}
+              >
+                {gt`Reset`}
+              </Button>
+            </div>
+          )
+        }
+      >
+        {dim && (
+          <div className="theme-background-dim-preview my-2 flex aspect-video w-full max-w-88 flex-col justify-center gap-1 overflow-hidden p-4 text-sm text-foreground">
+            <p>{gt`Can you review this change?`}</p>
+            <p className="text-muted-foreground">{gt`I’ll check the diff.`}</p>
+          </div>
+        )}
+      </SettingsRow>
+    </SettingsSection>
   );
 }
 

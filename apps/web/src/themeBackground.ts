@@ -7,6 +7,7 @@ import { assetEnvironment } from "./state/assets";
 import { localEnvironmentIdAtom } from "./state/primaryEnvironment";
 import { themeServerEnvironmentThemesAtom } from "./state/server";
 import { environmentSession } from "./state/session";
+import { syncThemeBackgroundDim } from "./themeBackgroundDim";
 import { getCustomThemes } from "./themePalette";
 
 const THEME_BACKGROUND_VARIABLE = "--theme-background-image";
@@ -24,6 +25,7 @@ function show(nextUrl: string | null): void {
   else root.style.setProperty(THEME_BACKGROUND_VARIABLE, `url("${nextUrl}")`);
   if (objectUrl !== null) URL.revokeObjectURL(objectUrl);
   objectUrl = nextUrl;
+  syncThemeBackgroundDim(appliedThemeId, nextUrl !== null);
 }
 
 async function loadBackground(
@@ -69,7 +71,10 @@ export function applyThemeBackground(themeId: string | undefined): void {
     environmentId === null || themeId === undefined || revision === undefined
       ? null
       : JSON.stringify([environmentId, themeId, revision]);
-  if (key === shownKey) return;
+  if (key === shownKey) {
+    syncThemeBackgroundDim(themeId, objectUrl !== null);
+    return;
+  }
   shownKey = key;
   loading?.abort();
   loading = null;

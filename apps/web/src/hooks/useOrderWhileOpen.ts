@@ -27,20 +27,26 @@ export function withArrivedKeys(
 /**
  * Keeps the order a list had when it opened, so a row that a pin moves does not slide out
  * from under the pointer or the keyboard highlight. Rows that load later join at the end and
- * then hold their place too. The new order shows on the next open.
+ * then hold their place too. The new order shows on the next open or when the
+ * caller supplies a new manual order.
  */
 export function useOrderWhileOpen<T>(
   items: ReadonlyArray<T>,
   key: (item: T) => string,
   open: boolean,
+  manualOrder?: readonly string[] | null,
 ): T[] {
   const [order, setOrder] = useState<ReadonlyArray<string> | null>(null);
+  const [previousManualOrder, setPreviousManualOrder] = useState(manualOrder);
+  const manualOrderChanged = previousManualOrder !== manualOrder;
+  if (manualOrderChanged) setPreviousManualOrder(manualOrder);
   if (!open) {
     if (order !== null) setOrder(null);
     return [...items];
   }
-  const ordered = keepOrder(items, order, key);
-  const nextOrder = withArrivedKeys(order, ordered.map(key));
+  const heldOrder = manualOrderChanged ? null : order;
+  const ordered = keepOrder(items, heldOrder, key);
+  const nextOrder = withArrivedKeys(heldOrder, ordered.map(key));
   if (nextOrder !== order) setOrder(nextOrder);
   return ordered;
 }

@@ -142,7 +142,7 @@ import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerSettleAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
-import { useClientSettings } from "../hooks/useSettings";
+import { getClientSettings, updateClientSettings, useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useNowMinute } from "../hooks/useNowMinute";
@@ -181,6 +181,10 @@ import {
 } from "../threadRoutes";
 import type { SidebarThreadSummary } from "../types";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
+import {
+  SidebarProjectScopeDrag,
+  SidebarProjectScopeItem,
+} from "./sidebar/SidebarProjectScopeItem";
 import { cn } from "~/lib/utils";
 import { ProjectEnvironmentBadge } from "./ProjectEnvironmentBadge";
 import { ProjectRowActions } from "./ProjectComboboxRow";
@@ -206,6 +210,7 @@ import {
   isSidebarNestedLinkClick,
   isTrailingDoubleClick,
   orderItemsByPreferredIds,
+  planSidebarProjectDrop,
   planSidebarThreadDrop,
   reduceSidebarProjectScopeMenuState,
   resolveAdjacentThreadId,
@@ -1220,11 +1225,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
+  const projectSortOrder = useClientSettings((settings) => settings.sidebarProjectSortOrder);
+  const manualProjectOrder = useUiStateStore((store) =>
+    projectSortOrder === "manual" ? store.projectOrder : null,
+  );
   // Pinning from a row keeps rows in place while the menu is open.
   const projectScopeItems = useOrderWhileOpen(
     lookupProjectScopeItems,
     (item) => item.value,
     projectScopeMenuState.open,
+    manualProjectOrder,
   );
   const selectedProjectScopeItem =
     projectScopeKeys.length > 1
@@ -1237,6 +1247,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     matches: (item, query) =>
       projectScopeFilter.contains(item, query, (candidate) => candidate.label),
   });
+  const projectDragDisabled = projectScopeMenuState.query.length > 0;
+  function handleProjectScopeDragEnd({ active, over }: DragEndEvent) {
+    if (projectDragDisabled || !over) return;
+    const groupsInPickerOrder = projectScopeItems.flatMap(({ value }) => {
+      const group = projectGroupByScopeKey.get(value);
+      return group ? [group] : [];
+    });
+    const store = useUiStateStore.getState();
+    const drop = planSidebarProjectDrop(
+      pickableProjectGroups(groupsInPickerOrder),
+      String(active.id),
+      String(over.id),
+      store.projectOrder,
+    );
+    if (!drop) return;
+    store.reorderProjects(drop.currentOrder, drop.draggedIds, drop.targetIds);
+    if (getClientSettings().sidebarProjectSortOrder !== "manual") {
+      void updateClientSettings({ sidebarProjectSortOrder: "manual" });
+    }
+  }
+  const onProjectScopeDragEnd = useStableCallback(handleProjectScopeDragEnd);
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
   const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
@@ -3502,57 +3533,64 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     <ComboboxEmpty>
                       <T>No matching projects.</T>
                     </ComboboxEmpty>
-                    <ComboboxList aria-multiselectable>
-                      {(item: (typeof projectScopeItems)[number]) => {
-                        if (item.value === ADD_PROJECT_SCOPE_ITEM_VALUE) {
+                    <SidebarProjectScopeDrag onDragEnd={onProjectScopeDragEnd}>
+                      <ComboboxList aria-multiselectable>
+                        {(item: (typeof projectScopeItems)[number]) => {
+                          if (item.value === ADD_PROJECT_SCOPE_ITEM_VALUE) {
+                            return (
+                              <ComboboxItem key={item.value} hideIndicator value={item}>
+                                <FolderPlusIcon className="size-4 shrink-0" />
+                                <span className="min-w-0 truncate text-sm">{item.label}</span>
+                                {/* Keeps "Add project" as tall as the project rows. */}
+                                <span className="ml-auto size-7 shrink-0 sm:size-6" />
+                              </ComboboxItem>
+                            );
+                          }
+                          const project = projectGroupByScopeKey.get(item.value);
+                          if (!project) {
+                            const isSelected = projectScopeKeys.length === 0;
+                            return (
+                              <ComboboxItem
+                                key={item.value}
+                                hideIndicator
+                                selectedFill={false}
+                                value={item}
+                                aria-selected={isSelected}
+                              >
+                                <ProjectScopeRowIcon isSelected={isSelected}>
+                                  <FolderIcon className="size-4 shrink-0" />
+                                </ProjectScopeRowIcon>
+                                <span className="min-w-0 truncate text-sm">{item.label}</span>
+                                <span className="ml-auto size-7 shrink-0 sm:size-6" />
+                              </ComboboxItem>
+                            );
+                          }
                           return (
-                            <ComboboxItem key={item.value} hideIndicator value={item}>
-                              <FolderPlusIcon className="size-4 shrink-0" />
-                              <span className="min-w-0 truncate text-sm">{item.label}</span>
-                              {/* Keeps "Add project" as tall as the project rows. */}
-                              <span className="ml-auto size-7 shrink-0 sm:size-6" />
-                            </ComboboxItem>
-                          );
-                        }
-                        const project = projectGroupByScopeKey.get(item.value) ?? null;
-                        const isSelected = project
-                          ? projectScopeKeys.includes(item.value)
-                          : projectScopeKeys.length === 0;
-                        return (
-                          <ComboboxItem
-                            key={item.value}
-                            hideIndicator
-                            value={item}
-                            aria-selected={isSelected}
-                            // The icon badge marks selection; Base UI's single value would shade one row.
-                            data-selected={undefined}
-                            onContextMenu={(event) => {
-                              if (project) handleProjectSettings(event, project);
-                            }}
-                          >
-                            <ProjectScopeRowIcon isSelected={isSelected}>
-                              {project ? (
-                                <ProjectFavicon
-                                  project={project}
-                                  fallbackProjects={groupIconFallbacks(
-                                    project.memberProjects,
-                                    project,
-                                  )}
-                                  className="size-4 shrink-0"
-                                />
-                              ) : (
-                                <FolderIcon className="size-4 shrink-0" />
-                              )}
-                            </ProjectScopeRowIcon>
-                            <span className="min-w-0 truncate text-sm">{item.label}</span>
-                            {project && showProjectEnvironments ? (
-                              <ProjectEnvironmentBadge
-                                group={project}
-                                primaryEnvironmentId={primaryEnvironmentId}
-                                machineByEnvironmentId={environmentMachineById}
+                            <SidebarProjectScopeItem
+                              key={item.value}
+                              item={item}
+                              pinned={project.pinned}
+                              checked={projectScopeKeys.includes(item.value)}
+                              dragDisabled={projectDragDisabled}
+                              onToggle={() => toggleProjectScopeKey(item.value)}
+                              onContextMenu={(event) => void handleProjectSettings(event, project)}
+                            >
+                              <ProjectFavicon
+                                project={project}
+                                fallbackProjects={groupIconFallbacks(
+                                  project.memberProjects,
+                                  project,
+                                )}
+                                className="size-4 shrink-0"
                               />
-                            ) : null}
-                            {project ? (
+                              <span className="min-w-0 truncate text-sm">{item.label}</span>
+                              {showProjectEnvironments ? (
+                                <ProjectEnvironmentBadge
+                                  group={project}
+                                  primaryEnvironmentId={primaryEnvironmentId}
+                                  machineByEnvironmentId={environmentMachineById}
+                                />
+                              ) : null}
                               <ProjectRowActions
                                 pin={
                                   canPinProject(project) ? (
@@ -3583,14 +3621,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   </Button>
                                 }
                               />
-                            ) : (
-                              // Keeps "All projects" as tall as the project rows.
-                              <span className="ml-auto size-7 shrink-0 sm:size-6" />
-                            )}
-                          </ComboboxItem>
-                        );
-                      }}
-                    </ComboboxList>
+                            </SidebarProjectScopeItem>
+                          );
+                        }}
+                      </ComboboxList>
+                    </SidebarProjectScopeDrag>
                   </ComboboxPopup>
                 </Combobox>
               }

@@ -32,7 +32,7 @@ import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { commands, page, userEvent } from "vite-plus/test/browser";
 
 import { act, fakeTimers, render, stubGlobal } from "../../test/render";
 import { openCommandPalette } from "../commandPaletteBus";
@@ -69,6 +69,8 @@ import { useThreadSelectionStore } from "../threadSelectionStore";
 import { readLocalApi } from "../localApi";
 import { useThreadFoldersStore } from "../threadFoldersStore";
 import type { Project } from "../types";
+import { useUiStateStore } from "../uiStateStore";
+import { useSortedProjectGroups } from "./CommandPaletteLookups";
 import { FolderNameDialogHost } from "./FolderNameDialog";
 import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
@@ -122,6 +124,114 @@ function project(id: string): Project {
     scripts: [],
   };
 }
+
+function PaletteProjectOrder() {
+  const groups = useSortedProjectGroups(new Map());
+  return (
+    <output data-testid="palette-project-order">
+      {groups.map((group) => group.title).join(", ")}
+    </output>
+  );
+}
+
+it("reorders projects across sidebar views and filters them without closing the picker", async () => {
+  using stack = new DisposableStack();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
+  const previousSettings = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previousSettings));
+  const { projectOrder, sidebarProjectScopeKeys } = useUiStateStore.getState();
+  stack.defer(() => useUiStateStore.setState({ projectOrder, sidebarProjectScopeKeys }));
+  useUiStateStore.setState({ projectOrder: [], sidebarProjectScopeKeys: [] });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    boringSidebarEnabled: true,
+    sidebarProjectSortOrder: "created_at",
+  });
+  const projects = [
+    { ...project("pinned"), pinnedAt: "2026-01-01T00:00:00.000Z" },
+    project("alpha"),
+    project("beta"),
+  ];
+  vi.mocked(useProjects).mockReturnValue(projects);
+  vi.mocked(useQuietThreadShells).mockReturnValue(
+    projects.map((entry, index) => threadShell(entry.id, index)),
+  );
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      <PaletteProjectOrder />
+    </SidebarProvider>,
+  );
+
+  const picker = screen.getByRole("combobox", { name: /^Projects/ });
+  await userEvent.click(picker);
+  const search = page.getByPlaceholder("Search projects...");
+  const alpha = page.getByRole("option", { name: "alpha", exact: true });
+  const beta = page.getByRole("option", { name: "beta", exact: true });
+  const pinned = page.getByRole("option", { name: "pinned", exact: true });
+  const grip = page.getByRole("img", { name: "Drag to reorder alpha" });
+  await expect.element(grip).toBeInTheDocument();
+  const dragAlphaTo = async (target: typeof alpha) => {
+    await userEvent.hover(grip);
+    await commands.pointerDown();
+    try {
+      await userEvent.hover(alpha);
+      await userEvent.hover(target);
+    } finally {
+      await commands.pointerUp();
+    }
+  };
+  await dragAlphaTo(pinned);
+  expect(getClientSettings().sidebarProjectSortOrder).toBe("created_at");
+  await expect.element(search).toBeVisible();
+  await dragAlphaTo(beta);
+  await vi.waitFor(() => {
+    expect(beta.element().getBoundingClientRect().y).toBeLessThan(
+      alpha.element().getBoundingClientRect().y,
+    );
+  });
+  expect(getClientSettings().sidebarProjectSortOrder).toBe("manual");
+  await expect.element(search).toHaveFocus();
+  const expectedOrder = ["pinned", "beta", "alpha"];
+  await expect
+    .element(screen.getByTestId("palette-project-order"))
+    .toHaveTextContent(expectedOrder.join(", "));
+  const projectFolderLabels = () =>
+    screen
+      .getByTestId("sidebar-project-folder")
+      .getByText(/^(pinned|alpha|beta)$/)
+      .elements()
+      .map((label) => label.textContent);
+  await vi.waitFor(() => expect(projectFolderLabels()).toEqual(expectedOrder));
+
+  await userEvent.fill(search, "alpha");
+  await expect.element(grip).not.toBeInTheDocument();
+  const showAlpha = page.getByRole("checkbox", { name: "Show alpha" });
+  await userEvent.click(showAlpha);
+  await expect.element(showAlpha).toBeChecked();
+  await expect.element(search).toHaveValue("alpha");
+  await userEvent.fill(search, "");
+  const showBeta = page.getByRole("checkbox", { name: "Show beta" });
+  await userEvent.click(showBeta);
+  await expect.element(showAlpha).toBeChecked();
+  await expect.element(showBeta).toBeChecked();
+  await vi.waitFor(() => expect(projectFolderLabels()).toEqual(expectedOrder.slice(1)));
+  await userEvent.click(page.getByRole("option", { name: "All projects" }));
+  await expect.element(search).not.toBeInTheDocument();
+  await vi.waitFor(() => expect(projectFolderLabels()).toEqual(expectedOrder));
+
+  await userEvent.click(picker);
+  await userEvent.fill(search, "beta");
+  await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+  await expect.element(showBeta).toBeChecked();
+  await expect.element(search).toHaveValue("beta");
+  await userEvent.click(beta.getByText("beta", { exact: true }));
+  await expect.element(search).not.toBeInTheDocument();
+  await vi.waitFor(() => expect(projectFolderLabels()).toEqual(["beta"]));
+});
 
 describe("sidebar header new thread", () => {
   it.each([

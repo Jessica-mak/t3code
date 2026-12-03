@@ -1225,6 +1225,39 @@ export function filterSidebarProjectScopeItems<TItem extends { readonly value: s
   );
 }
 
+export function planSidebarProjectDrop(
+  groups: readonly {
+    readonly projectKey: string;
+    readonly pinned: boolean;
+    readonly memberProjects: readonly { readonly physicalProjectKey: string }[];
+  }[],
+  draggedKey: string,
+  targetKey: string,
+  previousOrder: readonly string[],
+) {
+  const from = groups.findIndex((group) => group.projectKey === draggedKey);
+  const to = groups.findIndex((group) => group.projectKey === targetKey);
+  const dragged = groups[from];
+  const target = groups[to];
+  if (!dragged || !target || from === to || dragged.pinned !== target.pinned) return null;
+
+  const targetMember = from < to ? target.memberProjects.at(-1) : target.memberProjects[0];
+  if (!targetMember) return null;
+
+  return {
+    currentOrder: [
+      ...new Set([
+        ...groups.flatMap((group) =>
+          group.memberProjects.map((member) => member.physicalProjectKey),
+        ),
+        ...previousOrder,
+      ]),
+    ],
+    draggedIds: dragged.memberProjects.map((member) => member.physicalProjectKey),
+    targetIds: [targetMember.physicalProjectKey],
+  };
+}
+
 interface SidebarProjectScopeMenuState {
   readonly open: boolean;
   readonly query: string;

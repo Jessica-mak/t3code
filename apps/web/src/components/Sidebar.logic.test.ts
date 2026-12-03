@@ -16,6 +16,7 @@ import {
   getFallbackThreadIdAfterDelete,
   hasUnseenCompletion,
   orderItemsByPreferredIds,
+  planSidebarProjectDrop,
   pinOrderKeyBetween,
   resolveSidebarSweepKeys,
   resolveSidebarRowStatus,
@@ -1899,6 +1900,52 @@ describe("filterSidebarProjectScopeItems", () => {
     expect(filter("")).toEqual([ADD_PROJECT_SCOPE_ITEM_VALUE, "all", "p1"]);
     expect(filter("project")).toEqual(["p1"]);
   });
+});
+
+describe("planSidebarProjectDrop", () => {
+  const groups = [
+    {
+      projectKey: "pinned",
+      pinned: true,
+      memberProjects: [{ physicalProjectKey: "pinned-local" }],
+    },
+    { projectKey: "one", pinned: false, memberProjects: [{ physicalProjectKey: "one-local" }] },
+    {
+      projectKey: "two",
+      pinned: false,
+      memberProjects: [{ physicalProjectKey: "two-local" }, { physicalProjectKey: "two-remote" }],
+    },
+  ];
+
+  it.each([
+    ["one", "one"],
+    ["one", "pinned"],
+    ["pinned", "one"],
+    ["one", "missing"],
+  ])("rejects dropping %s on %s", (dragged, target) => {
+    expect(planSidebarProjectDrop(groups, dragged, target, [])).toBeNull();
+  });
+
+  it.each([
+    { dragged: "one", target: "two", draggedIds: ["one-local"], targetIds: ["two-remote"] },
+    {
+      dragged: "two",
+      target: "one",
+      draggedIds: ["two-local", "two-remote"],
+      targetIds: ["one-local"],
+    },
+  ])(
+    "moves $dragged past every member of $target",
+    ({ dragged, target, draggedIds, targetIds }) => {
+      expect(
+        planSidebarProjectDrop(groups, dragged, target, ["two-local", "disconnected"]),
+      ).toEqual({
+        currentOrder: ["pinned-local", "one-local", "two-local", "two-remote", "disconnected"],
+        draggedIds,
+        targetIds,
+      });
+    },
+  );
 });
 
 describe("filterSidebarV2VisibleThreads", () => {

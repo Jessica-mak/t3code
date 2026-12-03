@@ -431,6 +431,7 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   chatWidth: ChatWidth.pipe(Schema.withDecodingDefault(Effect.succeed("comfortable" as const))),
   chatCompanionEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  chatCompanionPet: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed("volleyball"))),
   sidebarThreadFoldersEnabled: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
   ),
@@ -2175,6 +2176,7 @@ export const ClientSettingsPatch = Schema.Struct({
   diffColorScheme: Schema.optionalKey(DiffColorScheme),
   chatWidth: Schema.optionalKey(ChatWidth),
   chatCompanionEnabled: Schema.optionalKey(Schema.Boolean),
+  chatCompanionPet: Schema.optionalKey(Schema.String),
   sidebarThreadFoldersEnabled: Schema.optionalKey(Schema.Boolean),
   htmlPreviewWidth: Schema.optionalKey(HtmlPreviewWidth),
   effortDisplay: Schema.optionalKey(EffortDisplay),

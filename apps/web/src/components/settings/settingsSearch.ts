@@ -399,9 +399,15 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "chat-companion",
-    title: msg("Chat Companion"),
+    title: msg("Sidebar pet"),
     to: "/settings/custom",
-    searchTerms: [msg("pet pixel art volleyball haikyu chat status")],
+    searchTerms: [msg("chat companion pixel art volleyball haikyu chat status")],
+  },
+  {
+    id: "create-chat-companion",
+    title: msg("Create your own pet"),
+    to: "/settings/custom",
+    searchTerms: [msg("chat companion sidebar pixel art pictures make new")],
   },
   {
     id: "sidebar-thread-folders",

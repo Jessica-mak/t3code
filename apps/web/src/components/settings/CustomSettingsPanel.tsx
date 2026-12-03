@@ -1,4 +1,5 @@
-import { useGT } from "gt-react";
+import { useNavigate } from "@tanstack/react-router";
+import { useGT, useMessages } from "gt-react";
 
 import { isElectron } from "../../env";
 import {
@@ -12,6 +13,13 @@ import {
   resolveThreadDetailsVisibility,
   setThreadDetailsItem,
 } from "../chat/threadDetailsItems";
+import {
+  CHAT_COMPANION_PETS,
+  CREATE_CHAT_COMPANION_PET_HREF,
+  isChatCompanionPetId,
+} from "../sidebar/chatCompanionPets";
+import { Button } from "../ui/button";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
@@ -21,7 +29,11 @@ export function CustomSettingsPanel() {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
   const foldersEnabled = useClientSettings((settings) => settings.sidebarThreadFoldersEnabled);
+  const m = useMessages();
+  const navigate = useNavigate();
   const companionEnabled = useClientSettings((settings) => settings.chatCompanionEnabled);
+  const companionPet = useClientSettings((settings) => settings.chatCompanionPet);
+  const shownPet = isChatCompanionPetId(companionPet) ? companionPet : "volleyball";
   const prHappyEnabled = useClientSettings(
     (settings) => resolveThreadDetailsVisibility(settings).prHappy,
   );
@@ -43,15 +55,47 @@ export function CustomSettingsPanel() {
         />
         <SettingsRow
           {...searchableSetting("chat-companion")}
-          description={gt`Show the pixel-art volleyball duo beside chat names in the sidebar. The animation follows each chat's status.`}
+          description={gt`Show a pixel-art pet beside chat names in the sidebar. It moves with each chat's status.`}
           control={
-            <Switch
-              aria-label={gt`Chat Companion`}
-              checked={companionEnabled}
-              onCheckedChange={(chatCompanionEnabled) =>
-                updateClientSettings({ chatCompanionEnabled })
-              }
-            />
+            <div className="w-full sm:w-40">
+              <Select
+                value={companionEnabled ? shownPet : "off"}
+                onValueChange={(value) => {
+                  if (value === "off") updateClientSettings({ chatCompanionEnabled: false });
+                  else if (typeof value === "string" && isChatCompanionPetId(value))
+                    updateClientSettings({ chatCompanionEnabled: true, chatCompanionPet: value });
+                }}
+              >
+                <SelectTrigger size="sm" className="w-full min-w-0" aria-label={gt`Sidebar pet`}>
+                  <SelectValue>
+                    {companionEnabled
+                      ? m(CHAT_COMPANION_PETS[shownPet].name)
+                      : gt({ context: "sidebar pet hidden" })`Off`}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  {Object.entries(CHAT_COMPANION_PETS).map(([id, pet]) => (
+                    <SelectItem key={id} value={id}>
+                      {m(pet.name)}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value="off">{gt({ context: "sidebar pet hidden" })`Off`}</SelectItem>
+                </SelectPopup>
+              </Select>
+            </div>
+          }
+        />
+        <SettingsRow
+          {...searchableSetting("create-chat-companion")}
+          description={gt`Open a new chat in your T3 Code project with the prompt ready. Attach your pictures and send it.`}
+          control={
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void navigate({ href: CREATE_CHAT_COMPANION_PET_HREF })}
+            >
+              {gt`Create pet`}
+            </Button>
           }
         />
       </SettingsSection>

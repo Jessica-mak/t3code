@@ -1,18 +1,8 @@
 import { useSyncExternalStore } from "react";
 
-import doneMotion from "../../assets/chat-companion/done-motion.png";
-import doneStill from "../../assets/chat-companion/done.png";
-import waitingMotion from "../../assets/chat-companion/waiting-motion.png";
-import waitingStill from "../../assets/chat-companion/waiting.png";
-import workingMotion from "../../assets/chat-companion/working-motion.png";
-import workingStill from "../../assets/chat-companion/working.png";
+import { useClientSettings } from "../../hooks/useSettings";
 import { getDocumentActivity, subscribeDocumentActivity } from "../../lib/documentActivity";
-
-const poses = {
-  working: { motion: workingMotion, still: workingStill },
-  waiting: { motion: waitingMotion, still: waitingStill },
-  done: { motion: doneMotion, still: doneStill },
-};
+import { type ChatCompanionState, chatCompanionPetOf } from "./chatCompanionPets";
 
 function isDocumentVisible() {
   return getDocumentActivity().visible;
@@ -22,11 +12,12 @@ export function ChatCompanion({
   state,
   animate,
 }: {
-  readonly state: keyof typeof poses;
+  readonly state: ChatCompanionState;
   readonly animate: boolean;
 }) {
   const visible = useSyncExternalStore(subscribeDocumentActivity, isDocumentVisible, () => true);
-  const pose = poses[state];
+  const pet = useClientSettings((settings) => settings.chatCompanionPet);
+  const pose = chatCompanionPetOf(pet).poses[state];
 
   return (
     <picture aria-hidden className="shrink-0" data-chat-companion={state}>

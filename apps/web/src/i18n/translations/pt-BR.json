@@ -22557,5 +22557,20 @@
         "other": [["count"], " outras aguardam fora deste filtro."]
       }
     ]
-  ]
+  ],
+  "11444f33dbe542dd": "Alternância do plano de fundo",
+  "75096759730dff06": "chat fundo fotos alternância frequência",
+  "278494b916ba9339": "A cada troca de chat",
+  "ea11cc4b2e5853c4": "A cada hora",
+  "dacb40d170b2af7d": "Todos os dias",
+  "9159fa1eb0d40d71": "Selecione apenas arquivos de imagem.",
+  "eb973ee1d4633fb9": ["Cada foto deve ter até ", ["limit"], " MB."],
+  "b3a5d58f066ad6ed": ["Você pode adicionar até ", ["limit"], " fotos por tema."],
+  "03fb3cb8ca6305c3": "Não foi possível salvar as fotos de fundo.",
+  "3303a1d615b76610": "Não foi possível remover a foto de fundo.",
+  "56d1bae5fe56d9a7": "Alterne suas fotos como plano de fundo do chat neste tema. As fotos ficam neste dispositivo.",
+  "a4d549c5b0f7394c": "Adicionar fotos",
+  "553b7279611a618e": "Alternar agora",
+  "1c35e1ffde2294d0": "Frequência de alternância do plano de fundo",
+  "1b4b7a24875e83dc": ["Remover a foto ", ["name"]]
 }

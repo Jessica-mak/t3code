@@ -34,6 +34,7 @@ import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
+import { WallpaperShuffleRow } from "./WallpaperShuffleRow";
 
 export function CustomSettingsPanel() {
   const gt = useGT();
@@ -205,6 +206,7 @@ function BackgroundDimSection() {
           </div>
         )}
       </SettingsRow>
+      <WallpaperShuffleRow />
     </SettingsSection>
   );
 }

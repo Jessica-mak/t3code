@@ -22249,5 +22249,20 @@
         "other": [["count"], " more wait outside this filter."]
       }
     ]
-  ]
+  ],
+  "11444f33dbe542dd": "Wallpaper shuffle",
+  "75096759730dff06": "chat background photos rotation frequency",
+  "278494b916ba9339": "Every chat switch",
+  "ea11cc4b2e5853c4": "Every hour",
+  "dacb40d170b2af7d": "Every day",
+  "9159fa1eb0d40d71": "Choose image files only.",
+  "eb973ee1d4633fb9": ["Each photo must be ", ["limit"], " MB or smaller."],
+  "b3a5d58f066ad6ed": ["You can add up to ", ["limit"], " photos per theme."],
+  "03fb3cb8ca6305c3": "Could not save wallpaper photos.",
+  "3303a1d615b76610": "Could not remove wallpaper photo.",
+  "56d1bae5fe56d9a7": "Rotate your own photos as the chat background for this theme. Photos stay on this device.",
+  "a4d549c5b0f7394c": "Add photos",
+  "553b7279611a618e": "Shuffle now",
+  "1c35e1ffde2294d0": "Wallpaper shuffle frequency",
+  "1b4b7a24875e83dc": ["Remove photo ", ["name"]]
 }

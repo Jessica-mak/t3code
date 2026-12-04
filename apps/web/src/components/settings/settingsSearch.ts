@@ -422,6 +422,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("wallpaper brightness")],
   },
   {
+    id: "wallpaper-shuffle",
+    title: msg("Wallpaper shuffle"),
+    to: "/settings/custom",
+    searchTerms: [msg("chat background photos rotation frequency")],
+  },
+  {
     id: "pr-merged-clip",
     title: msg("PR merged clip"),
     to: "/settings/custom",

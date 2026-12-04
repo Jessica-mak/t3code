@@ -24158,5 +24158,20 @@
         "other": [["count"], " kolejnych czeka poza tym filtrem."]
       }
     ]
-  ]
+  ],
+  "11444f33dbe542dd": "Losowa zmiana tapety",
+  "75096759730dff06": "czat tło zdjęcia rotacja częstotliwość",
+  "278494b916ba9339": "Przy każdej zmianie czatu",
+  "ea11cc4b2e5853c4": "Co godzinę",
+  "dacb40d170b2af7d": "Codziennie",
+  "9159fa1eb0d40d71": "Wybierz tylko pliki graficzne.",
+  "eb973ee1d4633fb9": ["Każde zdjęcie może mieć maksymalnie ", ["limit"], " MB."],
+  "b3a5d58f066ad6ed": ["Do każdego motywu możesz dodać maksymalnie ", ["limit"], " zdjęć."],
+  "03fb3cb8ca6305c3": "Nie udało się zapisać zdjęć tapety.",
+  "3303a1d615b76610": "Nie udało się usunąć zdjęcia tapety.",
+  "56d1bae5fe56d9a7": "Ustaw własne zdjęcia jako zmieniające się tło czatu dla tego motywu. Zdjęcia pozostają na tym urządzeniu.",
+  "a4d549c5b0f7394c": "Dodaj zdjęcia",
+  "553b7279611a618e": "Zmień teraz",
+  "1c35e1ffde2294d0": "Częstotliwość zmiany tapety",
+  "1b4b7a24875e83dc": ["Usuń zdjęcie ", ["name"]]
 }

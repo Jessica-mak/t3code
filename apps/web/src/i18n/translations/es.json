@@ -22541,5 +22541,20 @@
         "other": [["count"], " más esperan fuera de este filtro."]
       }
     ]
-  ]
+  ],
+  "11444f33dbe542dd": "Rotación del fondo de chat",
+  "75096759730dff06": "chat fondo fotos rotación frecuencia",
+  "278494b916ba9339": "Cada vez que cambies de chat",
+  "ea11cc4b2e5853c4": "Cada hora",
+  "dacb40d170b2af7d": "Cada día",
+  "9159fa1eb0d40d71": "Selecciona solo archivos de imagen.",
+  "eb973ee1d4633fb9": ["Cada foto debe pesar ", ["limit"], " MB o menos."],
+  "b3a5d58f066ad6ed": ["Puedes añadir hasta ", ["limit"], " fotos por tema."],
+  "03fb3cb8ca6305c3": "No se pudieron guardar las fotos de fondo.",
+  "3303a1d615b76610": "No se pudo eliminar la foto de fondo.",
+  "56d1bae5fe56d9a7": "Alterna tus propias fotos como fondo del chat para este tema. Las fotos se quedan en este dispositivo.",
+  "a4d549c5b0f7394c": "Añadir fotos",
+  "553b7279611a618e": "Cambiar ahora",
+  "1c35e1ffde2294d0": "Frecuencia de rotación del fondo",
+  "1b4b7a24875e83dc": ["Eliminar la foto ", ["name"]]
 }

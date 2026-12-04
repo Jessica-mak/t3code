@@ -38,7 +38,12 @@ vi.mock(
     }) as never,
 );
 
-import { applyThemeBackground, startThemeBackground } from "./themeBackground";
+import { useWallpaperPhotos, type WallpaperPhoto } from "./state/wallpaperPhotos";
+import {
+  applyThemeBackground,
+  shuffleWallpaperOnChatSwitch,
+  startThemeBackground,
+} from "./themeBackground";
 import {
   applyThemeColorPreview,
   CUSTOM_THEMES_STORAGE_KEY,
@@ -57,23 +62,31 @@ function setup(storage: Record<string, string> = {}, defaultDim = "") {
   vi.useFakeTimers();
   const properties = new Map<string, string>();
   const browser = Object.assign(new EventTarget(), {
-    localStorage: { getItem: (key: string) => storage[key] ?? null },
+    localStorage: {
+      getItem: (key: string) => storage[key] ?? null,
+      setItem: (key: string, value: string) => {
+        storage[key] = value;
+      },
+    },
   });
   vi.stubGlobal("window", browser);
   vi.stubGlobal("getComputedStyle", () => ({
     getPropertyValue: (name: string) => properties.get(name) ?? (name === DIM ? defaultDim : ""),
   }));
   invalidateCustomThemes();
-  vi.stubGlobal("document", {
-    documentElement: {
-      dataset: { themeId: "nightfall" },
-      classList: { toggle: () => false },
-      style: {
-        setProperty: (name: string, value: string) => properties.set(name, value),
-        removeProperty: (name: string) => properties.delete(name),
+  vi.stubGlobal(
+    "document",
+    Object.assign(new EventTarget(), {
+      documentElement: {
+        dataset: { themeId: "nightfall" },
+        classList: { toggle: () => false },
+        style: {
+          setProperty: (name: string, value: string) => properties.set(name, value),
+          removeProperty: (name: string) => properties.delete(name),
+        },
       },
-    },
-  });
+    }),
+  );
   query.mockResolvedValue({ _tag: "Success", value: { relativeUrl: "/background.png" } });
   const fetchBackground = vi.fn<() => Promise<unknown>>(offline);
   vi.stubGlobal("fetch", fetchBackground);
@@ -85,7 +98,7 @@ function setup(storage: Record<string, string> = {}, defaultDim = "") {
     stop,
     [Symbol.dispose]() {
       stop();
-      applyThemeBackground(undefined);
+      useWallpaperPhotos.setState({ pools: new Map() });
       vi.unstubAllGlobals();
       invalidateCustomThemes();
       vi.useRealTimers();
@@ -206,5 +219,126 @@ describe("theme backgrounds", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(t.fetchBackground).not.toHaveBeenCalled();
     expect(t.properties.has(BACKGROUND)).toBe(false);
+  });
+});
+
+function setPhotoPool(themeId: string, photos: readonly WallpaperPhoto[]) {
+  useWallpaperPhotos.setState(({ pools }) => ({ pools: new Map(pools).set(themeId, photos) }));
+}
+
+const firstPhoto = { id: "first", file: new File(["first"], "first.png", { type: "image/png" }) };
+const secondPhoto = {
+  id: "second",
+  file: new File(["second"], "second.png", { type: "image/png" }),
+};
+
+describe("wallpaper shuffle", () => {
+  it("shows a local photo without a published background and keeps its dim override", () => {
+    using t = setup({ "t3:theme-background-dim:local": "0.73" }, "0.85");
+    using createUrl = vi.spyOn(URL, "createObjectURL");
+    using revokeUrl = vi.spyOn(URL, "revokeObjectURL");
+    setPhotoPool("local", [firstPhoto]);
+    applyThemeBackground("local");
+    const firstUrl = createUrl.mock.results.at(-1)?.value;
+    expect(t.properties.get(BACKGROUND)).toBe(`url("${firstUrl}")`);
+    expect(t.properties.get(DIM)).toBe("0.73");
+    expect(t.fetchBackground).not.toHaveBeenCalled();
+
+    setPhotoPool("local", [firstPhoto, secondPhoto]);
+    expect(revokeUrl).not.toHaveBeenCalled();
+    shuffleWallpaperOnChatSwitch();
+    expect(createUrl).toHaveBeenLastCalledWith(secondPhoto.file);
+    expect(revokeUrl).toHaveBeenCalledWith(firstUrl);
+
+    setPhotoPool("local", []);
+    expect(t.properties.has(BACKGROUND)).toBe(false);
+    expect(t.properties.has(DIM)).toBe(false);
+  });
+
+  it.each([false, true])(
+    "uses the photo after the intro or an intervening chat switch (%s)",
+    async (switchChat) => {
+      using t = setup({
+        "t3:wallpaper-shuffle:nightfall": JSON.stringify({
+          frequency: "chat",
+          pick: { id: "first", time: 0 },
+        }),
+      });
+      using createUrl = vi.spyOn(URL, "createObjectURL");
+      vi.stubGlobal(
+        "ImageDecoder",
+        class {
+          tracks = {
+            ready: Promise.resolve(),
+            selectedTrack: { frameCount: 2, repetitionCount: 0 },
+          };
+          async decode() {
+            return { image: { duration: 100_000, close() {} } };
+          }
+          close() {}
+        },
+      );
+      t.fetchBackground.mockImplementation(loaded);
+      setPhotoPool("nightfall", [firstPhoto, secondPhoto]);
+      applyThemeBackground("nightfall");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(createUrl).toHaveBeenLastCalledWith(image);
+
+      if (switchChat) shuffleWallpaperOnChatSwitch();
+      else await vi.advanceTimersByTimeAsync(200);
+      expect(createUrl).toHaveBeenLastCalledWith(switchChat ? secondPhoto.file : firstPhoto.file);
+
+      const count = createUrl.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(200);
+      expect(createUrl).toHaveBeenCalledTimes(count);
+      setPhotoPool("nightfall", []);
+      expect(createUrl).toHaveBeenLastCalledWith(image);
+      expect(t.fetchBackground).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("shows the local photo if the intro asset stalls and keeps it when the download arrives", async () => {
+    using t = setup();
+    using createUrl = vi.spyOn(URL, "createObjectURL");
+    const decoder = vi.fn();
+    vi.stubGlobal("ImageDecoder", decoder);
+    const download = Promise.withResolvers<Awaited<ReturnType<typeof loaded>>>();
+    t.fetchBackground.mockReturnValue(download.promise);
+    setPhotoPool("nightfall", [firstPhoto]);
+
+    applyThemeBackground("nightfall");
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(createUrl).toHaveBeenLastCalledWith(firstPhoto.file);
+
+    download.resolve(await loaded());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(createUrl).toHaveBeenCalledTimes(1);
+    expect(decoder).not.toHaveBeenCalled();
+  });
+
+  it("keeps a stored photo within its hour and changes it at the next boundary", async () => {
+    const beforeBoundary = new Date(2026, 1, 1, 12, 59, 59);
+    const storage = {
+      "t3:wallpaper-shuffle:local": JSON.stringify({
+        frequency: "hour",
+        pick: { id: "first", time: beforeBoundary.getTime() },
+      }),
+    };
+    using _t = setup(storage);
+    using createUrl = vi.spyOn(URL, "createObjectURL");
+    vi.setSystemTime(beforeBoundary);
+    setPhotoPool("local", [firstPhoto, secondPhoto]);
+    applyThemeBackground("local");
+    expect(createUrl).toHaveBeenLastCalledWith(firstPhoto.file);
+    expect(vi.getTimerCount()).toBe(1);
+
+    shuffleWallpaperOnChatSwitch();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(createUrl).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(createUrl).toHaveBeenLastCalledWith(secondPhoto.file);
+    expect(JSON.parse(storage["t3:wallpaper-shuffle:local"]).pick.id).toBe("second");
+    expect(vi.getTimerCount()).toBe(1);
   });
 });

@@ -40,7 +40,7 @@ import {
 } from "./composerDraftStore";
 import { startDefaultThemeAdoption } from "./hooks/useDefaultTheme";
 import { startEnvironmentThemeRepaint } from "./hooks/useEnvironmentTheme";
-import { startThemeBackground } from "./themeBackground";
+import { shuffleWallpaperOnChatSwitch, startThemeBackground } from "./themeBackground";
 import { readLocalStorageValue, subscribeLocalStorageKey } from "./hooks/useLocalStorage";
 import { startHostEnvironmentLookup } from "./state/primaryEnvironment";
 import {
@@ -286,6 +286,15 @@ export function startAppServices(): AppRouter {
   });
   startEnvironmentThemeRepaint();
   startThemeBackground();
+  let previousThreadKey: string | undefined;
+  router.subscribe("onResolved", () => {
+    const thread = readOpenThreadRef(router);
+    if (thread === null) return;
+    const key = scopedThreadKey(thread);
+    if (previousThreadKey !== undefined && key !== previousThreadKey)
+      shuffleWallpaperOnChatSwitch();
+    previousThreadKey = key;
+  });
   startPrMergedClipTracking();
   startBrowserChromeThemeSync(router);
   startDefaultThemeAdoption();

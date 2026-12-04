@@ -22608,5 +22608,20 @@
         "other": [["count"], " weitere warten außerhalb dieses Filters."]
       }
     ]
-  ]
+  ],
+  "11444f33dbe542dd": "Hintergrundbilder wechseln",
+  "75096759730dff06": "Chat Hintergrund Fotos Wechsel Häufigkeit",
+  "278494b916ba9339": "Bei jedem Chatwechsel",
+  "ea11cc4b2e5853c4": "Stündlich",
+  "dacb40d170b2af7d": "Täglich",
+  "9159fa1eb0d40d71": "Wähle nur Bilddateien aus.",
+  "eb973ee1d4633fb9": ["Jedes Foto darf höchstens ", ["limit"], " MB groß sein."],
+  "b3a5d58f066ad6ed": ["Du kannst bis zu ", ["limit"], " Fotos pro Design hinzufügen."],
+  "03fb3cb8ca6305c3": "Hintergrundfotos konnten nicht gespeichert werden.",
+  "3303a1d615b76610": "Hintergrundfoto konnte nicht entfernt werden.",
+  "56d1bae5fe56d9a7": "Wechsle deine eigenen Fotos als Chat-Hintergrund für dieses Design. Die Fotos bleiben auf diesem Gerät.",
+  "a4d549c5b0f7394c": "Fotos hinzufügen",
+  "553b7279611a618e": "Jetzt wechseln",
+  "1c35e1ffde2294d0": "Wechselhäufigkeit der Hintergrundbilder",
+  "1b4b7a24875e83dc": ["Foto ", ["name"], " entfernen"]
 }

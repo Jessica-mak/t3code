@@ -22380,5 +22380,20 @@
         "other": [["count"], " till väntar utanför det här filtret."]
       }
     ]
-  ]
+  ],
+  "11444f33dbe542dd": "Växla chattbakgrund",
+  "75096759730dff06": "chatt bakgrund foton växla frekvens",
+  "278494b916ba9339": "Vid varje chattbyte",
+  "ea11cc4b2e5853c4": "Varje timme",
+  "dacb40d170b2af7d": "Varje dag",
+  "9159fa1eb0d40d71": "Välj endast bildfiler.",
+  "eb973ee1d4633fb9": ["Varje foto får vara högst ", ["limit"], " MB."],
+  "b3a5d58f066ad6ed": ["Du kan lägga till upp till ", ["limit"], " foton per tema."],
+  "03fb3cb8ca6305c3": "Det gick inte att spara bakgrundsfotona.",
+  "3303a1d615b76610": "Det gick inte att ta bort bakgrundsfotot.",
+  "56d1bae5fe56d9a7": "Växla mellan egna foton som chattbakgrund för det här temat. Fotona sparas på den här enheten.",
+  "a4d549c5b0f7394c": "Lägg till foton",
+  "553b7279611a618e": "Byt nu",
+  "1c35e1ffde2294d0": "Hur ofta bakgrunden växlar",
+  "1b4b7a24875e83dc": ["Ta bort fotot ", ["name"]]
 }

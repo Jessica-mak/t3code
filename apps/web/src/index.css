@@ -2790,6 +2790,20 @@ code {
   border-radius: var(--control-radius);
 }
 
+:where(html[data-wallpaper-photo]) {
+  --theme-background-dim: 0.85;
+}
+
+html[data-wallpaper-photo="chat"] [data-workspace-area="conversation"] {
+  --wallpaper-tint: oklch(
+    from var(--theme-background-tint, var(--background)) l c h / var(--theme-background-dim)
+  );
+  background:
+    linear-gradient(var(--wallpaper-tint), var(--wallpaper-tint)),
+    var(--theme-background-image) center / cover no-repeat,
+    var(--background);
+}
+
 .theme-background-dim-preview {
   --preview-tint: var(--theme-background-tint, var(--background));
   border-radius: var(--control-radius);

@@ -33,7 +33,7 @@ import {
 
 import { m } from "./i18n/messages";
 import { appAtomRegistry, subscribeAtomChanges } from "./rpc/atomRegistry";
-import { applyThemeBackground } from "./themeBackground";
+import { applyThemeBackground, STANDARD_WALLPAPER_THEME_ID } from "./themeBackground";
 import { applyThemeCss } from "./themeCss";
 import { themeServerEnvironmentThemesAtom } from "./state/server";
 
@@ -1797,7 +1797,7 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
       root.style.setProperty(APP_THEME_VARIABLES[role], value);
     }
     applyContextChipVariables(root, colors);
-    applyThemeBackground(palette.id);
+    applyThemeBackground(palette.id, /var\(\s*--theme-background-image\b/.test(palette.css ?? ""));
     return;
   }
 
@@ -1806,7 +1806,7 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
     root.style.removeProperty(variable);
   }
   applyContextChipVariables(root, getStandardPaintedThemeColors(appearance ?? "light"));
-  applyThemeBackground(undefined);
+  applyThemeBackground(STANDARD_WALLPAPER_THEME_ID);
 }
 
 export function resolveThemeAppearance(

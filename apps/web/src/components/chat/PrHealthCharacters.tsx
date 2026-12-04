@@ -11,12 +11,13 @@ const WIDTH = 80;
 const HEIGHT = 56;
 const SCALE = 1.5;
 const MINUTE = 60_000;
-const ATLAS_COLUMNS = 16;
+const ATLAS_COLUMNS = 17;
 const ATLAS_ROWS = 14;
 
 interface Clip {
   readonly id: string;
   readonly row: number;
+  readonly continuationRow?: number;
   readonly frames: number;
   readonly duration: number;
 }
@@ -29,8 +30,7 @@ interface Scene {
   readonly repeat?: boolean;
 }
 
-const TRANSFORM = { id: "transform", row: 13, frames: 16, duration: 3200 };
-const COMFORT = { id: "comfort", row: 6, frames: 12, duration: 2400 };
+const TRANSFORM = { id: "transform", row: 6, continuationRow: 13, frames: 33, duration: 5500 };
 
 const SCENES: Record<PrHealthMood | "stew", Scene> = {
   idle: {
@@ -76,19 +76,26 @@ function spritePosition(frame: number, row: number) {
   return `translate(${-frame * WIDTH}px, ${-row * HEIGHT}px)`;
 }
 
-function animateStrip(
-  sprite: HTMLImageElement,
-  strip: Clip,
-  iterations: number,
-  holdLastFrame = false,
-) {
+function animateStrip(sprite: HTMLImageElement, strip: Clip, iterations: number) {
+  const continuationRow = strip.continuationRow;
+  if (continuationRow !== undefined) {
+    const keyframes = Array.from({ length: strip.frames + 1 }, (_, index) => {
+      const frame = Math.min(index, strip.frames - 1);
+      const row = frame < ATLAS_COLUMNS ? strip.row : continuationRow;
+      return {
+        transform: spritePosition(frame % ATLAS_COLUMNS, row),
+        offset: index / strip.frames,
+        easing: "steps(1, end)",
+      };
+    });
+    return sprite.animate(keyframes, { id: strip.id, duration: strip.duration, iterations });
+  }
   return sprite.animate(
     { transform: [spritePosition(0, strip.row), spritePosition(strip.frames - 1, strip.row)] },
     {
       id: strip.id,
       duration: strip.duration,
       easing: `steps(${strip.frames}, jump-none)`,
-      fill: holdLastFrame ? "forwards" : "none",
       iterations,
     },
   );
@@ -133,43 +140,26 @@ function CharacterStage({ mood }: { readonly mood: PrHealthMood }) {
     const scheduleReplay = () => {
       timer = window.setTimeout(play, (3 + Math.random() * 3) * MINUTE);
     };
-    const stopAnimation = () => {
-      const current = animation;
-      animation = undefined;
-      current?.cancel();
-    };
-    const play = () => {
+    const playClip = (clip: Clip) => {
       window.clearTimeout(timer);
-      stopAnimation();
-      const choices =
-        clips.length > 1 ? clips.filter((clip) => clip !== previousClip.current) : clips;
-      const clip = choices[Math.floor(Math.random() * choices.length)]!;
+      animation?.cancel();
       previousClip.current = clip;
       animation = animateStrip(sprite, clip, 1);
       if (scene.repeat) scheduleReplay();
     };
-
-    const playTransformation = () => {
-      window.clearTimeout(timer);
-      stopAnimation();
-      previousClip.current = TRANSFORM;
-      const transformation = animateStrip(sprite, TRANSFORM, 1, true);
-      animation = transformation;
-      transformation.onfinish = () => {
-        if (animation !== transformation) return;
-        animation = animateStrip(sprite, COMFORT, 1);
-        transformation.cancel();
-      };
-      scheduleReplay();
+    const play = () => {
+      const choices =
+        clips.length > 1 ? clips.filter((clip) => clip !== previousClip.current) : clips;
+      playClip(choices[Math.floor(Math.random() * choices.length)]!);
     };
 
-    const replay = mood === "trouble" ? playTransformation : play;
+    const replay = mood === "trouble" ? () => playClip(TRANSFORM) : play;
     if (canReplay) replayRef.current = replay;
     if (scene.onEntry && previousClip.current === null) timer = window.setTimeout(replay, 0);
     else if (scene.repeat) scheduleReplay();
     return () => {
       window.clearTimeout(timer);
-      stopAnimation();
+      animation?.cancel();
       replayRef.current = null;
     };
   }, [animate, canReplay, mood, scene]);

@@ -171,32 +171,42 @@ it("replays idle clips without repeating and drifts the merged sleep letters on 
   expect(animation()).toBeUndefined();
 });
 
-it("chains transform into comfort on trouble entry and replay, then keeps periodic look", async () => {
+it("plays transform once on trouble entry and replay, resting until the periodic look", async () => {
   await using screen = await render(null);
   using _timers = fakeTimers();
   using random = vi.spyOn(Math, "random").mockReturnValue(0.5);
-  const animation = () => screen.container.querySelector("img")!.getAnimations()[0];
-
-  const finishSequence = async () => {
+  const sprite = () => screen.container.querySelector("img")!;
+  const animation = () => sprite().getAnimations()[0];
+  const finishTransform = () => {
     const transformation = animation();
     expect(transformation?.id).toBe("transform");
-    expect(transformation?.effect?.getTiming()).toMatchObject({ duration: 3200, fill: "forwards" });
+    expect(transformation?.effect?.getTiming()).toMatchObject({
+      duration: 5500,
+      iterations: 1,
+    });
     transformation?.finish();
-    await vi.waitFor(() => expect(animation()?.id).toBe("comfort"));
-    animation()?.finish();
     expect(animation()).toBeUndefined();
+    expect(getComputedStyle(sprite()).transform).toBe("matrix(1, 0, 0, 1, -80, 0)");
   };
 
   await screen.rerender(<PrHealthCharacters mood="progress" />);
   await screen.rerender(<PrHealthCharacters mood="trouble" />);
   await act(() => vi.advanceTimersByTimeAsync(0));
-  await finishSequence();
+  const transform = animation()!;
+  expect((transform.effect as KeyframeEffect).getKeyframes()).toHaveLength(34);
+  transform.currentTime = (16.5 / 33) * 5500;
+  expect(getComputedStyle(sprite()).transform).toBe("matrix(1, 0, 0, 1, -1280, -336)");
+  transform.currentTime = (17.5 / 33) * 5500;
+  expect(getComputedStyle(sprite()).transform).toBe("matrix(1, 0, 0, 1, 0, -728)");
+  finishTransform();
 
   const replay = screen.getByRole("button", { name: "Replay the transformation" });
   await act(() => (replay.element() as HTMLButtonElement).click());
-  await finishSequence();
+  finishTransform();
 
-  await act(() => vi.advanceTimersByTimeAsync(4.5 * 60_000));
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(animation()).toBeUndefined();
+  await act(() => vi.advanceTimersByTimeAsync(3.5 * 60_000));
   expect(animation()?.id).toBe("look");
   expect(animation()?.effect?.getTiming().iterations).toBe(1);
   animation()?.finish();

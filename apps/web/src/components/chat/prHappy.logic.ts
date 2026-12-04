@@ -2,6 +2,8 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type {
   PullRequestCheck,
   PullRequestComment,
+  PullRequestDeployment,
+  PullRequestState,
   QaLedgerStatus,
   QaLedgerSummary,
 } from "@t3tools/contracts";
@@ -177,6 +179,53 @@ export function summarizeQaLedger(counts: Readonly<Record<QaLedgerStatus, number
             ? "running"
             : "incomplete";
   return { passed: counts.pass, total, state };
+}
+
+export type PrHealthMood = "merged" | "trouble" | "progress" | "passed" | "idle";
+
+export function summarizePrHealthMood({
+  state,
+  checks,
+  localCiRunning,
+  qa,
+  review,
+  deployment,
+}: {
+  readonly state: PullRequestState;
+  readonly checks: ChecksSummary["state"];
+  readonly localCiRunning: boolean;
+  readonly qa: QaLevel["state"] | null;
+  readonly review: ConductorReview | null;
+  readonly deployment: PullRequestDeployment["state"] | null;
+}): PrHealthMood {
+  if (state === "merged") return "merged";
+  if (
+    checks === "failing" ||
+    checks === "conflicting" ||
+    qa === "failing" ||
+    (review !== null && review.findings.P0 + review.findings.P1 > 0) ||
+    deployment === "failure"
+  ) {
+    return "trouble";
+  }
+  if (
+    checks === "pending" ||
+    localCiRunning ||
+    qa === "running" ||
+    qa === "incomplete" ||
+    review?.reviewing ||
+    deployment === "running"
+  ) {
+    return "progress";
+  }
+  if (
+    checks === "passing" &&
+    (qa === "passing" || qa === "empty" || qa === null) &&
+    (deployment === "success" || deployment === null)
+  ) {
+    return "passed";
+  }
+  return "idle";
 }
 
 export interface ConductorQaChecklist {

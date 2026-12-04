@@ -48,6 +48,8 @@ export function CustomSettingsPanel() {
   const prHappyEnabled = useClientSettings(
     (settings) => resolveThreadDetailsVisibility(settings).prHappy,
   );
+  const charactersEnabled = useClientSettings((settings) => settings.prHealthCharactersEnabled);
+  const charactersSetting = searchableSetting("pr-health-characters");
   return (
     <SettingsPageContainer>
       <SettingsSection title={gt`Sidebar`}>
@@ -131,6 +133,19 @@ export function CustomSettingsPanel() {
                     checked,
                   ),
                 })).catch(() => toastManager.add({ type: "error", title: gt`Setting not saved` }))
+              }
+            />
+          }
+        />
+        <SettingsRow
+          {...charactersSetting}
+          description={gt`Show Mitty and Nanachi in PR Health.`}
+          control={
+            <Switch
+              aria-label={charactersSetting.title}
+              checked={charactersEnabled}
+              onCheckedChange={(prHealthCharactersEnabled) =>
+                updateClientSettings({ prHealthCharactersEnabled })
               }
             />
           }

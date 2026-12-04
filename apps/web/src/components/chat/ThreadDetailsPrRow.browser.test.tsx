@@ -7,6 +7,7 @@ import {
   SourceControlProviderKind,
   ThreadId,
   type PullRequestCheck,
+  type PullRequestState,
   type ScopedThreadRef,
   type ThreadIssueLink,
 } from "@t3tools/contracts";
@@ -18,6 +19,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 const state = vi.hoisted(() => ({
   issuesSupported: false,
   isDraft: false,
+  pullRequestState: "open" as PullRequestState,
   headSha: "shown-head",
   status: "success" as PullRequestCheck["status"],
   extraStatus: null as PullRequestCheck["status"] | null,
@@ -54,7 +56,9 @@ vi.mock(import("~/state/entities"), async (importOriginal) => ({
 vi.mock(import("~/state/issues"), () => ({ useLinkedIssueDetail: () => null }));
 // The query mock below answers every query with one shape; PR happy has its own tests.
 vi.mock(import("./ThreadDetailsPrHappy"), () => ({
-  ThreadDetailsPrHappy: () => <div data-testid="pr-happy-test" />,
+  ThreadDetailsPrHappy: ({ detail }: { detail: { state: PullRequestState } }) => (
+    <div data-testid="pr-happy-test" data-state={detail.state} />
+  ),
 }));
 
 const queryData = () => ({
@@ -63,7 +67,7 @@ const queryData = () => ({
   url: "https://github.com/owner/repo/pull/1",
   number: 1,
   title: "Test PR",
-  state: "open",
+  state: state.pullRequestState,
   isDraft: state.isDraft,
   headSha: state.headSha,
   mergeability: "mergeable",
@@ -266,6 +270,7 @@ it("requires a new merge click after passing checks become pending and pass agai
 });
 
 async function setup() {
+  state.pullRequestState = "open";
   state.perform.mockReset().mockResolvedValue({ _tag: "Success", value: undefined });
   state.checkoutError = null;
   state.newThread.mockReset().mockResolvedValue({
@@ -399,7 +404,13 @@ it("shows PR Happy only in the Next Verse project, even when a normal chat links
   ];
   const rerender = (project: EnvironmentProject | null) =>
     act(async () => {
-      await screen.rerender(<ThreadDetailsThreadPrRows threadRef={threadRef} project={project} />);
+      await screen.rerender(
+        <ThreadDetailsThreadPrRows
+          key={state.pullRequestState}
+          threadRef={threadRef}
+          project={project}
+        />,
+      );
     });
   await rerender(null);
   expect(screen.container.textContent).toContain("Test PR");
@@ -408,6 +419,12 @@ it("shows PR Happy only in the Next Verse project, even when a normal chat links
   expect(screen.container.querySelector('[data-testid="pr-happy-test"]')).toBeNull();
   await rerender(workProject);
   expect(screen.container.querySelector('[data-testid="pr-happy-test"]')).not.toBeNull();
+  state.pullRequestState = "merged";
+  await rerender(workProject);
+  await expect.element(screen.getByTestId("pr-happy-test")).toHaveAttribute("data-state", "merged");
+  state.pullRequestState = "closed";
+  await rerender(workProject);
+  expect(screen.container.querySelector('[data-testid="pr-happy-test"]')).toBeNull();
 });
 
 it("names a linked pull request row by its kind, number and title, not its URL", async () => {

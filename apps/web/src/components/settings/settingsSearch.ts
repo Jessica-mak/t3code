@@ -439,6 +439,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("pull request continuous integration ci cd qa checks review deploy")],
   },
   {
+    id: "pr-health-characters",
+    title: msg("PR Health characters"),
+    to: "/settings/custom",
+  },
+  {
     id: "docked-thread-details",
     title: msg("Docked thread details"),
     to: "/settings/custom",

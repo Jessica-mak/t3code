@@ -623,7 +623,9 @@ export function ThreadDetailsPrRow({
       ) : (
         openRow(label, "row")
       )}
-      {onOpenHappyLink !== undefined && reference !== null && detail?.state === "open" ? (
+      {onOpenHappyLink !== undefined &&
+      reference !== null &&
+      (detail?.state === "open" || detail?.state === "merged") ? (
         <ThreadDetailsPrHappy
           environmentId={environmentId}
           reference={reference}

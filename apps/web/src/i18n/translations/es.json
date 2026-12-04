@@ -22556,5 +22556,10 @@
   "a4d549c5b0f7394c": "Añadir fotos",
   "553b7279611a618e": "Cambiar ahora",
   "1c35e1ffde2294d0": "Frecuencia de rotación del fondo",
-  "1b4b7a24875e83dc": ["Eliminar la foto ", ["name"]]
+  "1b4b7a24875e83dc": ["Eliminar la foto ", ["name"]],
+  "cb354814ff8e219c": "Volver a reproducir la celebración de PR Health",
+  "dd58d2f2469d4bfd": "Personajes de PR Health",
+  "9ddc4ecdfb39546a": "Muestra a Mitty y Nanachi en PR Health.",
+  "9cf10f519c35f291": "Reproducir una animación de los personajes de PR Health",
+  "e41410136c0f2cc8": "Volver a reproducir la transformación"
 }

@@ -5,7 +5,6 @@ import type {
   PullRequestDetail,
   PullRequestRef,
   QaLedgerStatus,
-  QaLedgerSummary,
 } from "@t3tools/contracts";
 import { plural, useGT } from "gt-react";
 import { ArrowUpRightIcon, RocketIcon, ScanSearchIcon } from "lucide-react";
@@ -13,6 +12,7 @@ import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 
 import { LIVE_REFRESH_MIN_INTERVAL_MS, useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { useNowSecond } from "~/hooks/useNowSecond";
+import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { serverEnvironment } from "~/state/server";
@@ -31,14 +31,17 @@ import {
   type ConductorQaChecklist,
   type ConductorReview,
   type FindingPriority,
+  type QaLevel,
   formatRunClock,
   isSameCommit,
   latestConductorQaChecklist,
   resolveQaChecklistCounts,
   summarizeChecks,
   summarizeConductorReview,
+  summarizePrHealthMood,
   summarizeQaLedger,
 } from "./prHappy.logic";
+import { PrHealthCharacters } from "./PrHealthCharacters";
 
 const ACTIVITY_REFRESH_MS = 2 * 60_000;
 const LOCAL_CI_REFRESH_MS = LIVE_REFRESH_MIN_INTERVAL_MS;
@@ -322,13 +325,12 @@ const QA_RING_ORDER = ["pass", "partial", "fail", "blocked", "waiting", "not_run
 
 function qaStat(
   gt: ReturnType<typeof useGT>,
-  ledger: QaLedgerSummary | null,
+  qa: (QaLevel & NonNullable<ReturnType<typeof resolveQaChecklistCounts>>) | null,
   checklist: ConductorQaChecklist | null,
   loading: boolean,
-  headSha: string | undefined,
+  staleCommit: boolean,
 ): Stat {
-  const resolved = resolveQaChecklistCounts(ledger, checklist);
-  if (resolved === null) {
+  if (qa === null) {
     return {
       icon: loading ? <Spinner size="md" tone="muted" /> : <Ring arcs={[]} />,
       label: gt`QA`,
@@ -339,8 +341,7 @@ function qaStat(
       url: null,
     };
   }
-  const { counts, previousRun } = resolved;
-  const qa = summarizeQaLedger(counts);
+  const { counts, previousRun } = qa;
   const labels: Record<QaLedgerStatus, string> = {
     pass: gt`${{ count: counts.pass }} passed`,
     partial: gt`${{ count: counts.partial }} partial`,
@@ -353,7 +354,7 @@ function qaStat(
   const shown = ([...QA_RING_ORDER, "out_of_scope"] as const).filter(
     (status) => counts[status] > 0,
   );
-  const stale = !previousRun && isSameCommit(ledger?.headSha ?? null, headSha) === false;
+  const stale = !previousRun && staleCommit;
   const levelTone =
     qa.state === "passing"
       ? QA_STATUS_TONE.pass
@@ -494,6 +495,7 @@ export function ThreadDetailsPrHappy({
   onOpen: (event: ReactMouseEvent<HTMLElement>, url: string) => void;
 }) {
   const gt = useGT();
+  const charactersEnabled = useClientSettings((settings) => settings.prHealthCharactersEnabled);
   // The panel's key order, so the pull request panel and this share one activity read.
   const activityAtom = pullRequestEnvironment.activity({
     environmentId,
@@ -567,23 +569,34 @@ export function ThreadDetailsPrHappy({
   );
   const comments = activity?.comments ?? [];
   const loading = activity === null;
+  const checks = summarizeChecks(detail.checks, detail.mergeability === "conflicting");
+  const checklist = latestConductorQaChecklist(comments);
+  const ledger = ledgerQuery.data ?? null;
+  const resolvedQa = resolveQaChecklistCounts(ledger, checklist);
+  const qa = resolvedQa && { ...resolvedQa, ...summarizeQaLedger(resolvedQa.counts) };
+  const review = summarizeConductorReview(comments, detail.headSha);
+  const deployment = deploymentQuery.data;
+  const mood = summarizePrHealthMood({
+    state: detail.state,
+    checks: checks.state,
+    localCiRunning: Boolean(localCiQuery.data),
+    qa: qa?.state ?? null,
+    review,
+    deployment: deployment?.state ?? null,
+  });
   const stats = [
     localCiQuery.data
       ? localCiStat(gt, localCiQuery.data.startedAt)
-      : checksStat(
-          gt,
-          summarizeChecks(detail.checks, detail.mergeability === "conflicting"),
-          `${detail.url}/checks`,
-        ),
+      : checksStat(gt, checks, `${detail.url}/checks`),
     qaStat(
       gt,
-      ledgerQuery.data ?? null,
-      latestConductorQaChecklist(comments),
+      qa,
+      checklist,
       ledgerQuery.isPending && ledgerQuery.data === null,
-      detail.headSha,
+      isSameCommit(ledger?.headSha ?? null, detail.headSha) === false,
     ),
-    reviewStat(gt, summarizeConductorReview(comments, detail.headSha), loading),
-    ...(deploymentQuery.data ? [deploymentStat(gt, deploymentQuery.data, detail.headSha)] : []),
+    reviewStat(gt, review, loading),
+    ...(deployment ? [deploymentStat(gt, deployment, detail.headSha)] : []),
   ];
   return (
     <div data-thread-details-pr-happy className="flex flex-col pb-1">
@@ -596,6 +609,11 @@ export function ThreadDetailsPrHappy({
           <StatTile key={index} stat={stat} onOpen={onOpen} />
         ))}
       </div>
+      {charactersEnabled && (
+        <div className="flex justify-center">
+          <PrHealthCharacters key={`${environmentId}:${detail.url}`} mood={mood} />
+        </div>
+      )}
     </div>
   );
 }

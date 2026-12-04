@@ -118,6 +118,9 @@ it("shows the regenerated checklist size instead of the previous run's completed
   };
   await using screen = await setup();
   expect(screen.container.textContent).toContain("QA0/66");
+  await expect
+    .element(screen.getByRole("button", { name: "PR Health characters" }))
+    .toHaveAttribute("data-pr-health-characters", "progress");
 });
 
 it("shows status tiles without a base branch row", async () => {
@@ -130,6 +133,12 @@ it("shows status tiles without a base branch row", async () => {
   expect(text).toContain("QA");
   expect(text).toContain("Review");
   expect(text).not.toContain("Deploy");
+  const stage = screen.getByRole("button", { name: "Replay PR Health celebration" }).element();
+  const checks = screen.getByRole("button", { name: /CI\/CD/ }).element();
+  const { left, right, top } = stage.getBoundingClientRect();
+  const section = stage.closest("[data-thread-details-pr-happy]")!.getBoundingClientRect();
+  expect(top).toBeGreaterThanOrEqual(checks.getBoundingClientRect().bottom);
+  expect((left + right) / 2).toBeCloseTo((section.left + section.right) / 2);
   if (SHOTS) {
     await page.screenshot({ path: `${SHOTS}/rest.png` });
   }

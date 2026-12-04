@@ -7,6 +7,7 @@ import {
   resolveQaChecklistCounts,
   summarizeChecks,
   summarizeConductorReview,
+  summarizePrHealthMood,
   summarizeQaLedger,
 } from "./prHappy.logic";
 
@@ -199,5 +200,64 @@ describe("formatRunClock", () => {
     expect(formatRunClock(0)).toBe("0:00");
     expect(formatRunClock(247.9)).toBe("4:07");
     expect(formatRunClock(3723)).toBe("1:02:03");
+  });
+});
+
+describe("summarizePrHealthMood", () => {
+  const clear = {
+    state: "open",
+    checks: "passing",
+    localCiRunning: false,
+    qa: null,
+    review: null,
+    deployment: null,
+  } satisfies Parameters<typeof summarizePrHealthMood>[0];
+  const finding = (priority: number) =>
+    summarizeConductorReview([bot(`## Findings found\n\n### [P${priority}] An issue`)], HEAD);
+  const reviewing = summarizeConductorReview([started(HEAD)], HEAD);
+
+  it.each([
+    [
+      "merged takes precedence over failures and running work",
+      { state: "merged", checks: "failing", deployment: "failure", review: reviewing },
+      "merged",
+    ],
+    [
+      "failed checks take precedence over an active review",
+      { checks: "failing", review: reviewing },
+      "trouble",
+    ],
+    ["merge conflict", { checks: "conflicting" }, "trouble"],
+    [
+      "failed QA takes precedence over pending checks",
+      { checks: "pending", qa: "failing" },
+      "trouble",
+    ],
+    ["P0 finding", { review: finding(0) }, "trouble"],
+    [
+      "P1 finding takes precedence over local CI",
+      { review: finding(1), localCiRunning: true },
+      "trouble",
+    ],
+    ["failed deployment", { deployment: "failure" }, "trouble"],
+    ["pending checks", { checks: "pending" }, "progress"],
+    ["active local CI", { localCiRunning: true }, "progress"],
+    ["running QA", { qa: "running" }, "progress"],
+    ["active review", { review: reviewing }, "progress"],
+    ["running deployment", { deployment: "running" }, "progress"],
+    ["passing checks with no other results", {}, "passed"],
+    [
+      "passing QA and deployment with minor findings",
+      { qa: "passing", deployment: "success", review: finding(2) },
+      "passed",
+    ],
+    ["no in-scope QA checks", { qa: "empty" }, "passed"],
+    ["unfinished QA keeps passing checks in progress", { qa: "incomplete" }, "progress"],
+    ["inactive deployment", { deployment: "inactive" }, "idle"],
+    ["no checks", { checks: "none" }, "idle"],
+  ] satisfies ReadonlyArray<
+    [string, Partial<Parameters<typeof summarizePrHealthMood>[0]>, string]
+  >)("%s", (_name, input, expected) => {
+    expect(summarizePrHealthMood({ ...clear, ...input })).toBe(expected);
   });
 });

@@ -4,7 +4,6 @@ import type {
   PullRequestDeployment,
   PullRequestDetail,
   PullRequestRef,
-  QaLedgerStatus,
 } from "@t3tools/contracts";
 import { plural, useGT } from "gt-react";
 import { ArrowUpRightIcon, RocketIcon, ScanSearchIcon } from "lucide-react";
@@ -28,13 +27,12 @@ import { Spinner } from "../ui/spinner";
 import { THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS } from "./threadDetailsPanelStyles";
 import {
   type ChecksSummary,
-  type ConductorQaChecklist,
   type ConductorReview,
   type FindingPriority,
+  type QaLedgerStatus,
   type QaLevel,
   formatRunClock,
   isSameCommit,
-  latestConductorQaChecklist,
   resolveQaChecklistCounts,
   summarizeChecks,
   summarizeConductorReview,
@@ -321,14 +319,20 @@ const QA_STATUS_TONE = {
   pass: "text-qa-pass",
   out_of_scope: "text-qa-out-of-scope",
 } as const satisfies Record<QaLedgerStatus, string>;
-const QA_RING_ORDER = ["pass", "partial", "fail", "blocked", "waiting", "not_run"] as const;
+const QA_RING_ORDER = [
+  "pass",
+  "partial",
+  "fail",
+  "blocked",
+  "waiting",
+  "not_run",
+  "out_of_scope",
+] as const;
 
 function qaStat(
   gt: ReturnType<typeof useGT>,
   qa: (QaLevel & NonNullable<ReturnType<typeof resolveQaChecklistCounts>>) | null,
-  checklist: ConductorQaChecklist | null,
   loading: boolean,
-  staleCommit: boolean,
 ): Stat {
   if (qa === null) {
     return {
@@ -351,10 +355,7 @@ function qaStat(
     not_run: gt`${{ count: counts.not_run }} not run`,
     out_of_scope: gt`${{ count: counts.out_of_scope }} out of scope`,
   };
-  const shown = ([...QA_RING_ORDER, "out_of_scope"] as const).filter(
-    (status) => counts[status] > 0,
-  );
-  const stale = !previousRun && staleCommit;
+  const shown = QA_RING_ORDER.filter((status) => counts[status] > 0);
   const levelTone =
     qa.state === "passing"
       ? QA_STATUS_TONE.pass
@@ -404,15 +405,15 @@ function qaStat(
             <span className={cn("tabular-nums", QA_STATUS_TONE[status])}>{labels[status]}</span>
           </span>
         ))}
-        {stale ? (
+        {previousRun ? (
           <>
             {shown.length > 0 ? " · " : null}
-            {gt`older commit`}
+            {gt`older run`}
           </>
         ) : null}
       </>
     ),
-    url: checklist?.url ?? null,
+    url: qa.url,
   };
 }
 
@@ -503,16 +504,6 @@ export function ThreadDetailsPrHappy({
   });
   const activity = useEnvironmentQuerySelector(activityAtom, selectEnvironmentQueryData);
   const activityQuery = useEnvironmentQueryRefresh(activityAtom);
-  const ledgerQuery = useEnvironmentQuery(
-    serverEnvironment.qaLedger({
-      environmentId,
-      input: {
-        projectId: reference.projectId,
-        repository: reference.repository,
-        number: reference.number,
-      },
-    }),
-  );
   // A draft is checked locally with cd:local before GitHub's CI runs on it.
   const localCiQuery = useEnvironmentQuery(
     detail.isDraft
@@ -559,7 +550,6 @@ export function ThreadDetailsPrHappy({
     () => {
       if (!activityQuery.isPending()) activityQuery.refresh();
       if (!deploymentQuery.isPending) deploymentQuery.refresh();
-      if (!ledgerQuery.isPending) ledgerQuery.refresh();
     },
     {
       enabled: detail.state === "open",
@@ -570,9 +560,7 @@ export function ThreadDetailsPrHappy({
   const comments = activity?.comments ?? [];
   const loading = activity === null;
   const checks = summarizeChecks(detail.checks, detail.mergeability === "conflicting");
-  const checklist = latestConductorQaChecklist(comments);
-  const ledger = ledgerQuery.data ?? null;
-  const resolvedQa = resolveQaChecklistCounts(ledger, checklist);
+  const resolvedQa = resolveQaChecklistCounts(comments);
   const qa = resolvedQa && { ...resolvedQa, ...summarizeQaLedger(resolvedQa.counts) };
   const review = summarizeConductorReview(comments, detail.headSha);
   const deployment = deploymentQuery.data;
@@ -588,13 +576,7 @@ export function ThreadDetailsPrHappy({
     localCiQuery.data
       ? localCiStat(gt, localCiQuery.data.startedAt)
       : checksStat(gt, checks, `${detail.url}/checks`),
-    qaStat(
-      gt,
-      qa,
-      checklist,
-      ledgerQuery.isPending && ledgerQuery.data === null,
-      isSameCommit(ledger?.headSha ?? null, detail.headSha) === false,
-    ),
+    qaStat(gt, qa, loading),
     reviewStat(gt, review, loading),
     ...(deployment ? [deploymentStat(gt, deployment, detail.headSha)] : []),
   ];

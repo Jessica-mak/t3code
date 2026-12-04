@@ -37,7 +37,6 @@ export * from "./projectClone.ts";
 export * from "./speech.ts";
 export * from "./pullRequest.ts";
 export * from "./pullRequestReviewGuide.ts";
-export * from "./qaLedger.ts";
 export * from "./localCiRun.ts";
 export * from "./pullRequestBase.ts";
 export * from "./pullRequestDeployment.ts";

@@ -4,8 +4,6 @@ import type {
   PullRequestComment,
   PullRequestDeployment,
   PullRequestState,
-  QaLedgerStatus,
-  QaLedgerSummary,
 } from "@t3tools/contracts";
 
 /** The GitHub account the Conductor review bot posts as. */
@@ -157,8 +155,21 @@ export function summarizeConductorReview(
   };
 }
 
-/** Verdicts that count toward the QA level; out-of-scope checks are left out, as the report does. */
-const QA_COUNTED = ["pass", "partial", "fail", "blocked", "waiting", "not_run"] as const;
+const QA_RESULT_STATUSES = {
+  pass: "pass",
+  fail: "fail",
+  partial: "partial",
+  blocked: "blocked",
+  "with tester": "waiting",
+  running: "waiting",
+  open: "not_run",
+  "not run": "not_run",
+  accepted: "out_of_scope",
+  skipped: "out_of_scope",
+} as const;
+
+export type QaLedgerStatus = (typeof QA_RESULT_STATUSES)[keyof typeof QA_RESULT_STATUSES];
+type QaCounts = Record<QaLedgerStatus, number>;
 
 export interface QaLevel {
   readonly passed: number;
@@ -166,14 +177,15 @@ export interface QaLevel {
   readonly state: "passing" | "failing" | "running" | "incomplete" | "empty";
 }
 
-export function summarizeQaLedger(counts: Readonly<Record<QaLedgerStatus, number>>): QaLevel {
-  const total = QA_COUNTED.reduce((sum, status) => sum + counts[status], 0);
+export function summarizeQaLedger(counts: Readonly<QaCounts>): QaLevel {
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  const inScope = total - counts.out_of_scope;
   const state =
-    total === 0
+    inScope === 0
       ? "empty"
       : counts.fail > 0
         ? "failing"
-        : counts.pass === total
+        : counts.pass === inScope
           ? "passing"
           : counts.waiting > 0
             ? "running"
@@ -228,14 +240,16 @@ export function summarizePrHealthMood({
   return "idle";
 }
 
-export interface ConductorQaChecklist {
+interface ConductorQaChecklist {
   readonly total: number;
   readonly editedAt: string;
   readonly url: string | null;
 }
 
+type QaComment = Comment & Pick<PullRequestComment, "createdAt" | "editedAt" | "kind">;
+
 export function latestConductorQaChecklist(
-  comments: ReadonlyArray<Comment & Pick<PullRequestComment, "createdAt" | "editedAt">>,
+  comments: ReadonlyArray<QaComment>,
 ): ConductorQaChecklist | null {
   let latest: ConductorQaChecklist | null = null;
   for (const comment of comments) {
@@ -257,37 +271,82 @@ export function latestConductorQaChecklist(
   return latest;
 }
 
-export function resolveQaChecklistCounts(
-  ledger: QaLedgerSummary | null,
-  checklist: ConductorQaChecklist | null,
-): { readonly counts: QaLedgerSummary["counts"]; readonly previousRun: boolean } | null {
-  if (checklist === null)
-    return ledger === null ? null : { counts: ledger.counts, previousRun: false };
-  const previousRun =
-    ledger !== null &&
-    Date.parse(ledger.startedAt ?? ledger.updatedAt) < Date.parse(checklist.editedAt);
-  if (ledger === null || previousRun) {
-    return {
-      counts: {
-        not_run: checklist.total,
-        waiting: 0,
-        blocked: 0,
-        fail: 0,
-        partial: 0,
-        pass: 0,
-        out_of_scope: 0,
-      },
-      previousRun,
-    };
+const emptyQaCounts = (notRun = 0): QaCounts => ({
+  not_run: notRun,
+  waiting: 0,
+  blocked: 0,
+  fail: 0,
+  partial: 0,
+  pass: 0,
+  out_of_scope: 0,
+});
+
+const QA_RESULTS_HEADING = /^##\s+QA\s+(?:round|results)\b/i;
+const QA_OVERALL_LINE = /^[ \t]*\*{0,2}Overall \(all (\d+)\):?\*{0,2}:?[^\S\r\n]+([^\r\n]+)/im;
+const QA_LATEST_SENTENCE = /\blatest results across all (\d+) checks are[ \t]+([^.!?\r\n]+)/i;
+const QA_STATUS_COUNT =
+  /^(\d+)\s+(pass|fail|partial|blocked|with tester|running|open|not run|accepted|skipped)(?:\s*\([^)]*\))?$/i;
+
+function readQaSummary(body: string) {
+  if (!QA_RESULTS_HEADING.test(firstLine(body))) return null;
+  const summary = QA_OVERALL_LINE.exec(body) ?? QA_LATEST_SENTENCE.exec(body);
+  if (!summary) return null;
+  const total = Number(summary[1]);
+  if (!Number.isSafeInteger(total)) return null;
+  const counts = emptyQaCounts();
+  let counted = 0;
+  for (const entry of summary[2]!.trimEnd().replace(/\.$/, "").replaceAll("*", "").split(/[·,;]/)) {
+    const match = QA_STATUS_COUNT.exec(entry.trim());
+    if (!match) return null;
+    const count = Number(match[1]);
+    if (!Number.isSafeInteger(count) || counted + count > total) return null;
+    const label = match[2]!.toLowerCase() as keyof typeof QA_RESULT_STATUSES;
+    counts[QA_RESULT_STATUSES[label]] += count;
+    counted += count;
   }
-  const remaining =
-    checklist.total - summarizeQaLedger(ledger.counts).total - ledger.counts.out_of_scope;
+  return { counts, total, counted };
+}
+
+export function resolveQaChecklistCounts(comments: ReadonlyArray<QaComment>): {
+  readonly counts: Readonly<QaCounts>;
+  readonly previousRun: boolean;
+  readonly url: string | null;
+} | null {
+  const checklist = latestConductorQaChecklist(comments);
+  let latest: {
+    comment: QaComment;
+    summary: NonNullable<ReturnType<typeof readQaSummary>>;
+  } | null = null;
+  for (const comment of comments) {
+    if (comment.kind !== "issue-comment") continue;
+    if (latest && Date.parse(comment.createdAt) < Date.parse(latest.comment.createdAt)) continue;
+    const summary = readQaSummary(comment.body);
+    if (summary) latest = { comment, summary };
+  }
+  if (latest === null) {
+    return (
+      checklist && {
+        counts: emptyQaCounts(checklist.total),
+        previousRun: false,
+        url: checklist.url,
+      }
+    );
+  }
+
+  const { comment, summary } = latest;
+  const previousRun =
+    checklist !== null && Date.parse(comment.createdAt) < Date.parse(checklist.editedAt);
+  if (previousRun) {
+    return { counts: emptyQaCounts(checklist.total), previousRun, url: comment.url };
+  }
   return {
-    counts:
-      remaining > 0
-        ? { ...ledger.counts, not_run: ledger.counts.not_run + remaining }
-        : ledger.counts,
-    previousRun: false,
+    counts: {
+      ...summary.counts,
+      not_run:
+        summary.counts.not_run + Math.max(summary.total, checklist?.total ?? 0) - summary.counted,
+    },
+    previousRun,
+    url: comment.url,
   };
 }
 

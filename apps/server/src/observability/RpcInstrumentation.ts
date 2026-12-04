@@ -145,7 +145,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.pullRequestsDetail]: "pull-requests",
   [WS_METHODS.pullRequestsPreview]: "pull-requests",
   [WS_METHODS.pullRequestsChecks]: "pull-requests",
-  [WS_METHODS.pullRequestsQaLedger]: "pull-requests",
   [WS_METHODS.pullRequestsLocalCiRun]: "pull-requests",
   [WS_METHODS.pullRequestsBaseStatus]: "pull-requests",
   [WS_METHODS.pullRequestsDeployment]: "pull-requests",

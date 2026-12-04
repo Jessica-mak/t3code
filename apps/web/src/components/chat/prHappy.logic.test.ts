@@ -1,4 +1,3 @@
-import type { QaLedgerStatus } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -9,12 +8,14 @@ import {
   summarizeConductorReview,
   summarizePrHealthMood,
   summarizeQaLedger,
+  type QaLedgerStatus,
 } from "./prHappy.logic";
 
 const HEAD = "7f0f51acc071e32dbc8dae96410184b93036b8f2";
 let minute = 0;
 const comment = (login: string, body: string) => ({
   author: { login },
+  kind: "issue-comment" as const,
   body,
   createdAt: `2026-11-18T12:${String(minute++).padStart(2, "0")}:00Z`,
   url: `https://github.com/o/r/pull/1#issuecomment-${minute}`,
@@ -132,10 +133,10 @@ describe("summarizeQaLedger", () => {
     ...fields,
   });
 
-  it("leaves out-of-scope checks out of the level", () => {
+  it("includes out-of-scope checks in the total and bases passing on in-scope checks", () => {
     expect(summarizeQaLedger(counts({ pass: 49, out_of_scope: 7 }))).toEqual({
       passed: 49,
-      total: 49,
+      total: 56,
       state: "passing",
     });
   });
@@ -167,31 +168,117 @@ describe("Conductor QA checklist", () => {
       ]),
     ).toEqual({ total: 66, editedAt: newest.editedAt, url: first.url });
   });
+});
 
-  it("includes unrecorded steps without undoing verdicts from a current run", () => {
-    const checklist = { total: 66, editedAt: "2026-11-24T12:18:59Z", url: null };
-    const ledger = {
-      runId: "run",
-      headSha: HEAD,
-      updatedAt: "2026-11-24T13:00:00Z",
+describe("resolveQaChecklistCounts", () => {
+  const checklist = {
+    ...bot("## QA: 45 things to test\n\n<!-- conductor-qa:run:revision:1/2 -->"),
+    createdAt: "2026-11-30T21:13:23Z",
+    editedAt: "2026-12-03T14:18:18Z",
+  };
+  const round2 = {
+    ...comment(
+      "Jessica-mak",
+      [
+        "## QA Round 2 results — checks 1–45",
+        "",
+        "**Overall (all 45):** 10 pass · 1 fail · 23 partial · 8 blocked · 0 skipped · 3 accepted (not a pass) · 0 with tester · 0 open",
+      ].join("\n"),
+    ),
+    createdAt: "2026-12-03T18:24:14Z",
+  };
+  const round10 = {
+    ...comment(
+      "Jessica-mak",
+      "## QA Round 10 — `e26cbf6aec`\n\n**2 passed, 1 partial.** Tests ran serially on the settled preview with at least 15 seconds between turns.",
+    ),
+    createdAt: "2026-12-04T04:58:45Z",
+  };
+  const round11 = {
+    ...comment(
+      "Jessica-mak",
+      [
+        "## QA Round 11 checkpoint",
+        "",
+        "**Checkpoint results** — 1 pass, 8 partial, 7 blocked. Eight other open checks carry forward. The latest results across all 45 checks are **19 pass, 16 partial, 7 blocked, 3 accepted, 0 fail**.",
+      ].join("\n"),
+    ),
+    createdAt: "2026-12-04T11:11:00Z",
+  };
+
+  it("uses the latest complete totals and link from #952", () => {
+    const qa = resolveQaChecklistCounts([checklist, round11, round2, round10])!;
+    expect(qa).toEqual({
       counts: {
-        pass: 52,
-        not_run: 0,
-        waiting: 0,
-        blocked: 0,
+        pass: 19,
         fail: 0,
-        partial: 0,
-        out_of_scope: 2,
+        partial: 16,
+        blocked: 7,
+        out_of_scope: 3,
+        waiting: 0,
+        not_run: 0,
       },
-    };
-    const current = resolveQaChecklistCounts(ledger, checklist)!;
-    expect(summarizeQaLedger(current.counts)).toEqual({
-      passed: 52,
-      total: 64,
-      state: "incomplete",
+      previousRun: false,
+      url: round11.url,
     });
-    expect(resolveQaChecklistCounts(null, checklist)?.counts.not_run).toBe(66);
-    expect(resolveQaChecklistCounts(ledger, null)?.counts).toEqual(ledger.counts);
+    expect(summarizeQaLedger(qa.counts)).toEqual({ passed: 19, total: 45, state: "incomplete" });
+  });
+
+  it("reads Round 2's overall line and skips targeted retests", () => {
+    const qa = resolveQaChecklistCounts([checklist, round2, round10])!;
+    expect(qa).toEqual({
+      counts: {
+        pass: 10,
+        fail: 1,
+        partial: 23,
+        blocked: 8,
+        out_of_scope: 3,
+        waiting: 0,
+        not_run: 0,
+      },
+      previousRun: false,
+      url: round2.url,
+    });
+    expect(summarizeQaLedger(qa.counts).state).toBe("failing");
+  });
+
+  it("marks a summary posted before the checklist was regenerated as an older run", () => {
+    const regenerated = { ...checklist, editedAt: "2026-12-04T12:00:00Z" };
+    const qa = resolveQaChecklistCounts([regenerated, round11])!;
+    expect(qa).toMatchObject({
+      counts: { pass: 0, not_run: 45 },
+      previousRun: true,
+      url: round11.url,
+    });
+  });
+
+  it("uses the checklist alone, the summary alone, or no QA result", () => {
+    expect(resolveQaChecklistCounts([checklist, round10])).toMatchObject({
+      counts: { pass: 0, not_run: 45 },
+      previousRun: false,
+      url: checklist.url,
+    });
+    const qa = resolveQaChecklistCounts([round11])!;
+    expect(summarizeQaLedger(qa.counts).total).toBe(45);
+    expect(qa.url).toBe(round11.url);
+    expect(resolveQaChecklistCounts([round10])).toBeNull();
+  });
+
+  it("combines aliases and fills unreported checks with not run", () => {
+    const summary = {
+      ...round11,
+      author: { login: "another-author" },
+      body: "## qa RESULTS\n\nOverall (all 40): 20 pass, 2 with tester, 1 running, 1 open, 2 not run, 3 skipped, 4 accepted",
+    };
+    const qa = resolveQaChecklistCounts([checklist, summary])!;
+    expect(qa.counts).toMatchObject({ pass: 20, waiting: 3, not_run: 15, out_of_scope: 7 });
+    expect(summarizeQaLedger(qa.counts)).toEqual({ passed: 20, total: 45, state: "running" });
+  });
+
+  it("ignores review text and malformed newer summaries", () => {
+    const review = { ...round11, kind: "review" as const };
+    const malformed = { ...round11, body: "## QA Round 11\n\nOverall (all 45): 50 pass" };
+    expect(resolveQaChecklistCounts([round2, review, malformed])?.url).toBe(round2.url);
   });
 });
 

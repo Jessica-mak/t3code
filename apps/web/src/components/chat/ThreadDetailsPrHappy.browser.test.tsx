@@ -7,7 +7,7 @@ const SHOTS = (import.meta.env as Record<string, string | undefined>).VITE_PR_HA
 const HEAD = "7f0f51acc071e32dbc8dae96410184b93036b8f2";
 
 const data = vi.hoisted(() => ({
-  qa: null as unknown,
+  qaSummary: null as unknown,
   checklist: null as unknown,
   deployment: null as unknown,
 }));
@@ -15,7 +15,6 @@ const data = vi.hoisted(() => ({
 vi.mock(import("~/state/server"), async (importOriginal) => ({
   ...(await importOriginal()),
   serverEnvironment: {
-    qaLedger: () => ({ kind: "qa" }),
     localCiRun: () => ({ kind: "local-ci" }),
     pullRequestDeployment: () => ({ kind: "deployment" }),
   } as never,
@@ -36,6 +35,7 @@ vi.mock(import("~/state/query"), async (importOriginal) => ({
             url: "https://github.com/o/r/pull/1001#c1",
           },
           ...(data.checklist === null ? [] : [data.checklist]),
+          ...(data.qaSummary === null ? [] : [data.qaSummary]),
           {
             author: { login: "nv-amd" },
             body: "## Findings found\n\n- [P2] One\n- [P2] Two",
@@ -46,7 +46,7 @@ vi.mock(import("~/state/query"), async (importOriginal) => ({
     )) as never,
   useEnvironmentQueryRefresh: () => ({ refresh: vi.fn(), isPending: () => false }),
   useEnvironmentQuery: ((atom: { kind: string } | null) => ({
-    data: atom?.kind === "qa" ? data.qa : atom?.kind === "deployment" ? data.deployment : null,
+    data: atom?.kind === "deployment" ? data.deployment : null,
     isPending: false,
     refresh: vi.fn(),
   })) as never,
@@ -78,7 +78,7 @@ const detail = {
   ],
 };
 
-async function setup() {
+async function setup(onOpen = vi.fn()) {
   const container = document.createElement("div");
   container.style.width = "300px";
   container.style.padding = "8px";
@@ -90,7 +90,7 @@ async function setup() {
       environmentId={EnvironmentId.make("environment")}
       reference={reference}
       detail={detail as never}
-      onOpen={vi.fn()}
+      onOpen={onOpen}
     />,
     { container, router: false },
   );
@@ -100,14 +100,16 @@ async function setup() {
 it("shows the regenerated checklist size instead of the previous run's completed count", async () => {
   using cleanup = new DisposableStack();
   cleanup.defer(() => {
-    data.qa = null;
+    data.qaSummary = null;
     data.checklist = null;
   });
-  data.qa = {
-    headSha: HEAD,
-    startedAt: "2026-11-23T02:00:00.000Z",
-    updatedAt: "2026-11-24T12:25:00.000Z",
-    counts: { pass: 52, not_run: 0, waiting: 0, blocked: 0, fail: 0, partial: 0, out_of_scope: 10 },
+  const summaryUrl = "https://github.com/o/r/pull/1001#issuecomment-2";
+  data.qaSummary = {
+    author: { login: "tester" },
+    kind: "issue-comment",
+    url: summaryUrl,
+    createdAt: "2026-11-23T02:00:00.000Z",
+    body: "## QA results\n\nOverall (all 62): 52 pass, 10 accepted",
   };
   data.checklist = {
     author: { login: "nv-amd" },
@@ -116,8 +118,15 @@ it("shows the regenerated checklist size instead of the previous run's completed
     editedAt: "2026-11-24T12:18:59.000Z",
     body: "## QA: 66 things to test\n\n<!-- conductor-qa:run:revision:1/3 -->",
   };
-  await using screen = await setup();
+  const onOpen = vi.fn();
+  await using screen = await setup(onOpen);
   expect(screen.container.textContent).toContain("QA0/66");
+  await userEvent.hover(screen.getByRole("button", { name: /QA.*0\/66/ }));
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog).toBeVisible();
+  expect(dialog.element().textContent).toContain("older run");
+  await userEvent.click(dialog.getByRole("button", { name: "Open on GitHub" }));
+  expect(onOpen).toHaveBeenCalledWith(expect.anything(), summaryUrl);
   await expect
     .element(screen.getByRole("button", { name: "PR Health characters" }))
     .toHaveAttribute("data-pr-health-characters", "progress");

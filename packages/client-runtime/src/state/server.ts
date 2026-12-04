@@ -1751,11 +1751,6 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.pullRequestsDeployment,
       staleTimeMs: 5_000,
     }),
-    qaLedger: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:server:qa-ledger",
-      tag: WS_METHODS.pullRequestsQaLedger,
-      staleTimeMs: 30_000,
-    }),
     scheduledTaskWebhookDeliveries: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:scheduled-task:webhook-deliveries",
       tag: WS_METHODS.scheduledTasksListWebhookDeliveries,

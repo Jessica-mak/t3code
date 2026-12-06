@@ -97,7 +97,7 @@ async function setup(onOpen = vi.fn(), overrides: Record<string, unknown> = {}) 
   return screen;
 }
 
-it("shows the regenerated checklist size instead of the previous run's completed count", async () => {
+it("keeps the previous run's results against the regenerated checklist size", async () => {
   using cleanup = new DisposableStack();
   cleanup.defer(() => {
     data.qaSummary = null;
@@ -120,8 +120,8 @@ it("shows the regenerated checklist size instead of the previous run's completed
   };
   const onOpen = vi.fn();
   await using screen = await setup(onOpen);
-  expect(screen.container.textContent).toContain("QA0/66");
-  await userEvent.hover(screen.getByRole("button", { name: /QA.*0\/66/ }));
+  expect(screen.container.textContent).toContain("QA52/66");
+  await userEvent.hover(screen.getByRole("button", { name: /QA.*52\/66/ }));
   const dialog = page.getByRole("dialog");
   await expect.element(dialog).toBeVisible();
   expect(dialog.element().textContent).toContain("older run");

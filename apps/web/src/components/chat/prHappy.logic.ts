@@ -288,13 +288,13 @@ const QA_RESULTS_HEADING = /^#{2,3}\s+QA\s+(?:round|results)\b/i;
 // Authors word the all-checks line differently from round to round.
 const QA_SUMMARY_LINE =
   /^[ \t]*\*{0,2}(?:Overall(?: \(all (\d+)\))?|Totals?|Consolidated checklist)\*{0,2}[ \t]*[:·—-]?\*{0,2}[ \t]+([^\r\n]+)/im;
-const QA_LATEST_SENTENCE = /\blatest results across all (\d+) checks are[ \t]+([^.!?\r\n]+)/i;
+const QA_ALL_CHECKS_SENTENCE = /\bacross all (\d+) checks(?: are|,)[ \t]+([^.!?\r\n]+)/i;
 const QA_STATUS_COUNT =
   /\b(\d+)\s+(passed|pass|failed|fail|partial|blocked|with tester|running|pending|open|not run|accepted|skipped)\b/gi;
 
 function readQaSummary(body: string) {
   if (!QA_RESULTS_HEADING.test(firstLine(body))) return null;
-  const summary = QA_SUMMARY_LINE.exec(body) ?? QA_LATEST_SENTENCE.exec(body);
+  const summary = QA_SUMMARY_LINE.exec(body) ?? QA_ALL_CHECKS_SENTENCE.exec(body);
   if (!summary) return null;
   const total = summary[1] === undefined ? null : Number(summary[1]);
   if (total !== null && !Number.isSafeInteger(total)) return null;
@@ -345,9 +345,6 @@ export function resolveQaChecklistCounts(comments: ReadonlyArray<QaComment>): {
   const { comment, summary } = latest;
   const previousRun =
     checklist !== null && Date.parse(comment.createdAt) < Date.parse(checklist.editedAt);
-  if (previousRun) {
-    return { counts: emptyQaCounts(checklist.total), previousRun, url: comment.url };
-  }
   return {
     counts: {
       ...summary.counts,

@@ -242,11 +242,48 @@ describe("resolveQaChecklistCounts", () => {
     expect(summarizeQaLedger(qa.counts).state).toBe("failing");
   });
 
-  it("marks a summary posted before the checklist was regenerated as an older run", () => {
-    const regenerated = { ...checklist, editedAt: "2026-12-04T12:00:00Z" };
-    const qa = resolveQaChecklistCounts([regenerated, round11])!;
-    expect(qa).toMatchObject({
-      counts: { pass: 0, not_run: 45 },
+  it("keeps an older run's totals after a checklist regeneration, as on #952", () => {
+    const regenerated = {
+      ...bot("## QA: 52 things to test\n\n<!-- conductor-qa:run:revision:1/2 -->"),
+      createdAt: "2026-11-30T21:13:23Z",
+      editedAt: "2026-12-05T19:36:39Z",
+    };
+    const round14 = {
+      ...comment(
+        "Jessica-mak",
+        "## QA round 14\n\nAcross all 52 checks, **36 pass, 8 partial, 6 blocked and 2 accepted for after release**. #28 remains partial overall.",
+      ),
+      createdAt: "2026-12-05T15:03:22Z",
+    };
+    const round16 = {
+      ...comment("Jessica-mak", "## QA round 16 · #37\n\n**#37 passes** on the settled preview."),
+      createdAt: "2026-12-05T19:43:16Z",
+    };
+    const qa = resolveQaChecklistCounts([regenerated, round14, round16])!;
+    expect(qa).toEqual({
+      counts: {
+        pass: 36,
+        fail: 0,
+        partial: 8,
+        blocked: 6,
+        out_of_scope: 2,
+        waiting: 0,
+        not_run: 0,
+      },
+      previousRun: true,
+      url: round14.url,
+    });
+    expect(summarizeQaLedger(qa.counts)).toEqual({ passed: 36, total: 52, state: "incomplete" });
+  });
+
+  it("counts checks a regeneration added as not run", () => {
+    const grown = {
+      ...bot("## QA: 50 things to test\n\n<!-- conductor-qa:run:revision:1/2 -->"),
+      createdAt: "2026-11-30T21:13:23Z",
+      editedAt: "2026-12-04T12:00:00Z",
+    };
+    expect(resolveQaChecklistCounts([grown, round11])).toMatchObject({
+      counts: { pass: 19, not_run: 5 },
       previousRun: true,
       url: round11.url,
     });

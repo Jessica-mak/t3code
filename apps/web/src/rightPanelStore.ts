@@ -1753,7 +1753,7 @@ function selectThreadPanelVisibility(
   return byThreadKey[scopedThreadKey(ref)] ?? DEFAULT_THREAD_PANEL_VISIBILITY;
 }
 
-export function selectThreadPanelOpen(
+function selectThreadPanelOpen(
   byThreadKey: Record<string, ThreadPanelVisibility>,
   ref: ScopedThreadRef | null | undefined,
   presentation: ThreadPanelPresentation,

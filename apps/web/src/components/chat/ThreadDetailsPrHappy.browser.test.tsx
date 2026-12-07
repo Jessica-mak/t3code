@@ -163,7 +163,7 @@ it("shows the details on hover", async () => {
   }
 });
 
-it("adds a Deploy tile when the branch has a deployment", async () => {
+it("adds a Deploy tile beside the Base tile without cutting off either", async () => {
   data.deployment = {
     environment: "pr-environments",
     sha: HEAD,
@@ -172,8 +172,12 @@ it("adds a Deploy tile when the branch has a deployment", async () => {
     finishedAt: "2026-11-23T15:58:55Z",
     url: "https://github.com/o/r/actions/runs/1",
   };
-  await using screen = await setup();
+  await using screen = await setup(vi.fn(), { baseComparison: "behind", behindBy: 3 });
   expect(screen.container.textContent).toContain("Deploy0:43");
+  const base = screen.getByRole("button", { name: /Base/ }).element();
+  expect(base.querySelector(".truncate:last-child")!.scrollWidth).toBeLessThanOrEqual(
+    base.querySelector(".truncate:last-child")!.clientWidth,
+  );
   if (SHOTS) {
     await page.screenshot({ path: `${SHOTS}/deploy.png` });
   }

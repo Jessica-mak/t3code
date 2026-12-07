@@ -23140,5 +23140,19 @@
   "15cf1e5f6faf65ee": "Ninguna voz coincide.",
   "466fedece1f482ae": "Modelo",
   "b04d07a7e53f477b": "El modelo de OpenRouter que transcribe tu dictado.",
-  "e7099a2abf7a2773": "tts texto a voz hablar leer en voz alta voz reproducción Grok OpenRouter ElevenLabs"
+  "e7099a2abf7a2773": "tts texto a voz hablar leer en voz alta voz reproducción Grok OpenRouter ElevenLabs",
+  "3225867895e1464b": "Base",
+  "927af79ddf9e1812": ["Al día con ", ["baseBranch"]],
+  "fcf5d394be9dc367": ["Tiene todos los commits de ", ["baseBranch"]],
+  "80fa3742539617b7": "Atrasada",
+  "b3a15e5437e5f323": [["count"], " atrás"],
+  "646eb09505988972": ["Por detrás de ", ["baseBranch"]],
+  "65aeeaa15e3b804e": [
+    ["count"],
+    " ",
+    ["count", "plural", { "one": "commit", "other": "commits" }],
+    " por detrás de ",
+    ["baseBranch"]
+  ],
+  "940e3f2f98e992f8": "Actualiza la rama para ponerte al día"
 }

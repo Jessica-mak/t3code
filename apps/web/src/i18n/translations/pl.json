@@ -24781,5 +24781,23 @@
   "15cf1e5f6faf65ee": "Żaden głos nie pasuje.",
   "466fedece1f482ae": "Model",
   "b04d07a7e53f477b": "Model OpenRouter, który transkrybuje Twoje dyktowanie.",
-  "e7099a2abf7a2773": "tts text to speech synteza mowy czytanie na głos czytaj mów głos odtwarzanie Grok OpenRouter ElevenLabs"
+  "e7099a2abf7a2773": "tts text to speech synteza mowy czytanie na głos czytaj mów głos odtwarzanie Grok OpenRouter ElevenLabs",
+  "3225867895e1464b": "Baza",
+  "927af79ddf9e1812": ["Aktualna względem ", ["baseBranch"]],
+  "fcf5d394be9dc367": ["Zawiera każdy commit z ", ["baseBranch"]],
+  "80fa3742539617b7": "W tyle",
+  "b3a15e5437e5f323": [["count"], " w tyle"],
+  "646eb09505988972": ["W tyle za ", ["baseBranch"]],
+  "65aeeaa15e3b804e": [
+    ["count"],
+    " ",
+    [
+      "count",
+      "plural",
+      { "one": "commit", "few": "commity", "many": "commitów", "other": "commita" }
+    ],
+    " za ",
+    ["baseBranch"]
+  ],
+  "940e3f2f98e992f8": "Zaktualizuj gałąź, aby nadrobić zaległości"
 }

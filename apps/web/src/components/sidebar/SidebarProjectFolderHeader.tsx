@@ -1,3 +1,4 @@
+import { useDraggable, useDroppable } from "@dnd-kit/core";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
@@ -34,6 +35,14 @@ export function sidebarFolderRowId(projectKey: string) {
   return `folder:${projectKey}`;
 }
 
+const PROJECT_FOLDER_DRAG_PREFIX = ":project-folder:";
+
+export function projectKeyFromFolderDragId(id: string | number) {
+  return typeof id === "string" && id.startsWith(PROJECT_FOLDER_DRAG_PREFIX)
+    ? id.slice(PROJECT_FOLDER_DRAG_PREFIX.length)
+    : null;
+}
+
 /**
  * A project folder in the boring sidebar. It reads like a shelf header: a trailing
  * count and chevron, with the count only while closed and a status dot whenever hidden
@@ -41,6 +50,7 @@ export function sidebarFolderRowId(projectKey: string) {
  */
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
   group: SidebarProjectSnapshot;
+  index: number;
   collapsed: boolean;
   hiddenThreads: readonly EnvironmentThreadShell[];
   onToggle: (group: SidebarProjectSnapshot) => void;
@@ -53,8 +63,30 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { group, collapsed, hiddenThreads } = props;
+  const { group, index, collapsed, hiddenThreads } = props;
   const rowId = sidebarFolderRowId(group.projectKey);
+  const dragId = `${PROJECT_FOLDER_DRAG_PREFIX}${group.projectKey}`;
+  const dragDisabled = group.archived || group.memberProjects.length === 0;
+  const {
+    listeners,
+    setNodeRef: setDragNode,
+    isDragging,
+  } = useDraggable({
+    id: dragId,
+    disabled: dragDisabled,
+    data: { folderIndex: index },
+  });
+  const {
+    active,
+    isOver,
+    setNodeRef: setDropNode,
+  } = useDroppable({
+    id: dragId,
+    disabled: dragDisabled,
+  });
+  const sourceIndex = active?.data.current?.folderIndex;
+  const dropPosition =
+    isOver && typeof sourceIndex === "number" ? (sourceIndex < index ? "after" : "before") : null;
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
   const hasHiddenThreads = hiddenThreads.length > 0;
   const dot = hasHiddenThreads
@@ -73,12 +105,16 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const hasCount = collapsed && hiddenThreads.length > 0;
   return (
     <li
+      ref={setDropNode}
       data-testid="sidebar-project-folder"
       className="group/project-folder relative mt-2 list-none first:mt-0"
     >
       <button
+        ref={setDragNode}
+        {...listeners}
         type="button"
         data-sidebar-row={rowId}
+        data-project-drop-position={dropPosition ?? undefined}
         aria-expanded={!collapsed}
         onClick={() => props.onToggle(group)}
         onContextMenu={(event) => {
@@ -89,7 +125,15 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             contextMenuSourceOf(event),
           );
         }}
-        className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className={cn(
+          "flex h-8 w-full items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          dragDisabled ? "cursor-pointer" : "cursor-grab",
+          isDragging && "cursor-grabbing opacity-50",
+          dropPosition &&
+            "after:pointer-events-none after:absolute after:inset-x-2 after:h-0.5 after:rounded-full after:bg-ring",
+          dropPosition === "before" && "after:top-0",
+          dropPosition === "after" && "after:bottom-0",
+        )}
       >
         <ProjectFavicon
           project={group}

@@ -126,6 +126,55 @@ function PaletteProjectOrder() {
   );
 }
 
+it("reorders projects by dragging a folder header in the thread list", async () => {
+  using stack = new DisposableStack();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
+  const previousSettings = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previousSettings));
+  const { projectOrder, sidebarProjectScopeKeys } = useUiStateStore.getState();
+  stack.defer(() => useUiStateStore.setState({ projectOrder, sidebarProjectScopeKeys }));
+  useUiStateStore.setState({ projectOrder: [], sidebarProjectScopeKeys: [] });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    boringSidebarEnabled: true,
+    sidebarProjectSortOrder: "created_at",
+  });
+  const projects = [project("alpha"), project("beta")];
+  vi.mocked(useProjects).mockReturnValue(projects);
+  vi.mocked(useQuietThreadShells).mockReturnValue(
+    projects.map((entry, index) => threadShell(entry.id, index)),
+  );
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+
+  const folderLabels = () =>
+    screen
+      .getByTestId("sidebar-project-folder")
+      .getByText(/^(alpha|beta)$/)
+      .elements()
+      .map((label) => label.textContent);
+  const alpha = screen.getByRole("button", { name: "alpha", exact: true });
+  const beta = screen.getByRole("button", { name: "beta", exact: true });
+  await expect.element(alpha).toBeVisible();
+  expect(folderLabels()).toEqual(["alpha", "beta"]);
+  await userEvent.hover(alpha);
+  await commands.pointerDown();
+  try {
+    await userEvent.hover(beta);
+    await expect.element(beta).toHaveAttribute("data-project-drop-position", "after");
+  } finally {
+    await commands.pointerUp();
+  }
+  await vi.waitFor(() => expect(folderLabels()).toEqual(["beta", "alpha"]));
+  expect(getClientSettings().sidebarProjectSortOrder).toBe("manual");
+});
+
 it("reorders projects across sidebar views and filters them without closing the picker", async () => {
   using stack = new DisposableStack();
   const style = document.createElement("style");

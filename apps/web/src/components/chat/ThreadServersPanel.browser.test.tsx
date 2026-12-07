@@ -67,3 +67,21 @@ it("opens a remote server in the system browser through the forward a modified c
     expect(shell.openExternal).toHaveBeenCalledWith("http://localhost:45000/"),
   );
 });
+
+it("collapses the list to a count and remembers it for other threads", async () => {
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => localStorage.removeItem("t3code:thread-details:servers-collapsed"));
+  {
+    await using _screen = await render(panel("a"));
+    const toggle = page.getByRole("button", { name: "Servers" });
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+    await toggle.click();
+    await expect.element(page.getByRole("button", { name: "Servers 10" })).toBeVisible();
+    await expect.element(page.getByText("localhost:3000", { exact: true })).not.toBeInTheDocument();
+  }
+  await using _other = await render(panel("b"));
+  const toggle = page.getByRole("button", { name: "Servers 10" });
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect.element(page.getByText("localhost:3000", { exact: true })).toBeVisible();
+});

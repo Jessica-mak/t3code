@@ -1,3 +1,4 @@
+import { ChevronDownIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
@@ -8,6 +9,7 @@ export function ThreadDetailsSection({
   actions,
   separated = true,
   showHeading = true,
+  collapse,
   children,
   ...props
 }: Omit<ComponentProps<"section">, "className" | "style" | "title" | "aria-labelledby"> & {
@@ -16,7 +18,14 @@ export function ThreadDetailsSection({
   actions?: ReactNode;
   separated?: boolean;
   showHeading?: boolean;
+  /** Turns the heading into a toggle; `summary` sits beside the title while collapsed. */
+  collapse?: {
+    readonly collapsed: boolean;
+    readonly onCollapsedChange: (collapsed: boolean) => void;
+    readonly summary?: ReactNode;
+  };
 }) {
+  const collapsed = collapse?.collapsed === true;
   return (
     <section
       {...props}
@@ -39,11 +48,32 @@ export function ThreadDetailsSection({
           id={headingId}
           className="min-w-0 truncate text-2xs font-medium text-muted-foreground select-none"
         >
-          {title}
+          {collapse ? (
+            <button
+              type="button"
+              aria-expanded={!collapsed}
+              onClick={() => collapse.onCollapsedChange(!collapsed)}
+              className="-mx-1 flex cursor-pointer items-center gap-1 rounded-sm px-1 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+            >
+              <span className="min-w-0 truncate">{title}</span>
+              {collapsed && collapse.summary !== undefined ? " " : null}
+              {collapsed && collapse.summary !== undefined ? (
+                <span className="shrink-0 tabular-nums text-muted-foreground/70">
+                  {collapse.summary}
+                </span>
+              ) : null}
+              <ChevronDownIcon
+                aria-hidden
+                className={cn("size-3 shrink-0 transition-transform", collapsed && "-rotate-90")}
+              />
+            </button>
+          ) : (
+            title
+          )}
         </h3>
         {actions ? <div className="flex shrink-0 items-center gap-1">{actions}</div> : null}
       </div>
-      {children}
+      {collapsed ? null : children}
     </section>
   );
 }

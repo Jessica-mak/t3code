@@ -2,6 +2,8 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
 import { NotificationSettings } from "./NotificationSettings";
+import { NotificationSoundSettings } from "./NotificationSoundSettings";
+import { NOTIFICATION_ENABLED_SETTINGS } from "../../threadNotifications";
 import { PRIVACY_POLICY_URL } from "../../legalLinks";
 import { CheckIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
@@ -506,6 +508,9 @@ export function useSettingsRestore(onRestored?: () => void) {
   );
   const isBackgroundActivityDirty = hasChangedBackgroundActivitySettings(settings);
 
+  const changedNotificationKinds = Object.values(NOTIFICATION_ENABLED_SETTINGS).some(
+    (key) => settings[key] !== DEFAULT_UNIFIED_SETTINGS[key],
+  );
   const changedSettingLabels = [
     ...(theme !== "system" ? [gt`Theme`] : []),
     ...(!followSystem ? [gt`Follow system`] : []),
@@ -538,7 +543,8 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat
       ? [gt`Time format`]
       : []),
-    ...(settings.notificationMode !== DEFAULT_UNIFIED_SETTINGS.notificationMode
+    ...(changedNotificationKinds ||
+    settings.notificationMode !== DEFAULT_UNIFIED_SETTINGS.notificationMode
       ? [gt`Thread notifications`]
       : []),
     ...(settings.inAppNotificationsEnabled !== DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled
@@ -730,6 +736,12 @@ export function useSettingsRestore(onRestored?: () => void) {
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
       notificationMode: DEFAULT_UNIFIED_SETTINGS.notificationMode,
       inAppNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled,
+      failedNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.failedNotificationsEnabled,
+      prChecksFailedNotificationsEnabled:
+        DEFAULT_UNIFIED_SETTINGS.prChecksFailedNotificationsEnabled,
+      prMergedNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.prMergedNotificationsEnabled,
+      prReviewNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.prReviewNotificationsEnabled,
+      qaResultsNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.qaResultsNotificationsEnabled,
       wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap,
       persistComposerContextStrip: DEFAULT_UNIFIED_SETTINGS.persistComposerContextStrip,
       diffFilesCollapsed: DEFAULT_UNIFIED_SETTINGS.diffFilesCollapsed,
@@ -876,12 +888,7 @@ export function GeneralSettingsPanel() {
         <NotificationSettings />
         <SettingsRow
           {...setting("in-app-notifications")}
-          description={
-            <T>
-              Show a toast when another thread finishes, fails, or needs input or approval while
-              this app has focus.
-            </T>
-          }
+          description={gt`Show alerts for other threads and their linked pull requests while this app has focus.`}
           control={
             <Switch
               checked={settings.inAppNotificationsEnabled}
@@ -890,6 +897,7 @@ export function GeneralSettingsPanel() {
             />
           }
         />
+        <NotificationSoundSettings />
       </SettingsSection>
 
       <SettingsSection id="sidebar" title={gt`Sidebar`}>

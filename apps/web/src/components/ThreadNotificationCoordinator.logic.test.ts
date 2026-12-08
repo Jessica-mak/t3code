@@ -244,3 +244,25 @@ describe("isSnoozedForNotification", () => {
     expect(isSnoozedForNotification(shell, completedAt, now)).toBe(expected);
   });
 });
+
+it("routes failed runs and usage limits to the failure alert and preserves request alerts", () => {
+  const { notify, observe } = harness();
+  const failure = {
+    ...working,
+    attentionKind: "failed",
+    attention: "run-1:failed",
+  } satisfies ThreadNotificationObservation;
+  observe(failure);
+  observe(working);
+  observe(failure, { ...visible, quiet: true });
+  observe({ ...failure, attention: "run-2:limited" }, snoozed);
+  observe({ ...failure, attention: "run-3:failed" });
+  observe({ ...failure, attention: "run-3:failed" });
+  observe({ ...failure, attention: "run-4:limited" });
+  observe({ ...working, attention: "approval:request", requestId: "request" });
+  expect(notify.mock.calls).toEqual([
+    ["thread", "failed"],
+    ["thread", "failed"],
+    ["thread", "input"],
+  ]);
+});

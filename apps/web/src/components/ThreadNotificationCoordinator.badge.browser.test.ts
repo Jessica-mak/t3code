@@ -1,8 +1,9 @@
 import type { AnyRouter } from "@tanstack/react-router";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, type ThreadPullRequestLink } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 import { fakeTimers, stubGlobal } from "../../test/render";
@@ -11,11 +12,13 @@ import { RELEASED_COMPLETION_GRACE_MS } from "./ThreadNotificationCoordinator.lo
 const state = vi.hoisted(() => ({
   mode: "notifications",
   inApp: false,
+  failedEnabled: true,
   toast: vi.fn(),
   closeToast: vi.fn(),
   shells: null as unknown as { set: (id: string, value: unknown) => void },
   navigate: vi.fn(),
   sound: vi.fn(),
+  activity: vi.fn(),
   unlock: vi.fn(),
   badge: vi.fn(),
   settingsListeners: new Set<() => void>(),
@@ -67,6 +70,13 @@ vi.mock(import("../state/threads"), async (original) => {
     },
   };
 });
+vi.mock(import("../state/pullRequests"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    pullRequestEnvironment: { ...actual.pullRequestEnvironment, activity: state.activity },
+  };
+});
 vi.mock(import("../hooks/useSettings"), async (original) => ({
   ...(await original()),
   subscribeClientSettings: ((listener: () => void) => {
@@ -74,8 +84,10 @@ vi.mock(import("../hooks/useSettings"), async (original) => ({
     return () => state.settingsListeners.delete(listener);
   }) as never,
   getClientSettings: (() => ({
+    ...DEFAULT_CLIENT_SETTINGS,
     notificationMode: state.mode,
     inAppNotificationsEnabled: state.inApp,
+    failedNotificationsEnabled: state.failedEnabled,
   })) as never,
 }));
 vi.mock(import("../threadNotifications"), async (original) => ({
@@ -114,6 +126,7 @@ const thread = {
   id: "thread",
   title: "Test thread",
   archivedAt: null as string | null,
+  pullRequests: [] as ThreadPullRequestLink[],
   hasPendingApprovals: false,
   hasPendingUserInput: false,
   pendingRequestId: "request-1",
@@ -131,6 +144,7 @@ function toV2ThreadShell(input: typeof thread) {
     id: input.id,
     projectId: "project",
     title: input.title,
+    pullRequests: input.pullRequests,
     providerInstanceId: "codex",
     modelSelection: { instanceId: "codex", model: "gpt-5.4" },
     runtimeMode: "full-access",
@@ -199,6 +213,7 @@ function setup() {
   stack.defer(() => testRegistry.dispose());
   state.mode = "notifications";
   state.inApp = false;
+  state.failedEnabled = true;
   state.settingsListeners.clear();
   registry.set(environmentIdsAtom, ["one", "two"]);
   state.shells.set("one", shell());
@@ -466,4 +481,91 @@ it("opening a thread or removing its environment closes only its in-app toasts, 
   state.inApp = false;
   app.changeSettings();
   expect(state.closeToast.mock.calls.slice(3)).toEqual([["one-other"]]);
+});
+
+it("deduplicates the PR across threads and reads its QA activity on a timestamp advance", async () => {
+  await using app = setup();
+  const link = (minute: string, status: "open" | "merged" = "open"): ThreadPullRequestLink => ({
+    host: "github.com",
+    repository: "owner/repo",
+    number: 1,
+    url: "https://github.com/owner/repo/pull/1",
+    source: "manual",
+    linkedAt: "2026-09-13T07:00:00Z",
+    snapshot: {
+      state: status,
+      title: "A pull request",
+      headBranch: "feature",
+      baseBranch: "main",
+      isDraft: false,
+      updatedAt: `2026-09-13T07:${minute}:00Z`,
+      syncedAt: `2026-09-13T07:${minute}:01Z`,
+    },
+    stack: null,
+  });
+  const activity = Atom.make<
+    AsyncResult.AsyncResult<{ comments: { kind: string; createdAt: string; body: string }[] }>
+  >(AsyncResult.initial(true));
+  state.activity.mockReturnValue(activity);
+  const update = (pr: ThreadPullRequestLink) =>
+    shell({ pullRequests: [pr] }, { id: "other-thread", pullRequests: [pr] });
+  state.shells.set("one", update(link("00")));
+  app.start();
+  expect(state.activity).not.toHaveBeenCalled();
+
+  state.shells.set("one", update(link("01")));
+  state.shells.set("two", update(link("01")));
+  expect(state.activity).toHaveBeenCalledOnce();
+  registry.set(
+    activity,
+    AsyncResult.success({
+      comments: [
+        {
+          kind: "issue-comment",
+          createdAt: "2026-09-13T07:01:00Z",
+          body: "## QA results\nOverall (all 52): 41 passed, 11 failed",
+        },
+      ],
+    }),
+  );
+  await vi.waitFor(() =>
+    expect(TestNotification.sent.map((sent) => sent.options.body)).toEqual(["QA: 41 of 52 passed"]),
+  );
+
+  state.shells.set("one", update(link("02", "merged")));
+  state.shells.set("two", update(link("02", "merged")));
+  expect(state.activity).toHaveBeenCalledOnce();
+  expect(TestNotification.sent.map((sent) => sent.options.body)).toEqual([
+    "QA: 41 of 52 passed",
+    "Pull request merged.",
+  ]);
+  TestNotification.sent[1]?.dispatchEvent(new Event("click"));
+  expect(state.navigate).toHaveBeenCalledWith({
+    to: "/$environmentId/$threadId",
+    params: { environmentId: "one", threadId: "thread" },
+  });
+});
+
+it("uses the failure sound and toggle independently of input alerts", async () => {
+  await using app = setup();
+  state.mode = "notifications-and-sound";
+  app.start();
+  const failure = (turnId: string) =>
+    shell({ latestTurn: { turnId, state: "error", completedAt: null } });
+  state.shells.set("one", failure("run-1"));
+  expect(TestNotification.sent[0]).toMatchObject({
+    title: "Test thread",
+    options: { body: "Thread stopped with an error." },
+  });
+  expect(state.sound).toHaveBeenLastCalledWith("failed", expect.any(Function));
+
+  state.failedEnabled = false;
+  app.changeSettings();
+  state.shells.set("one", failure("run-2"));
+  expect(TestNotification.sent).toHaveLength(1);
+  expect(state.sound).toHaveBeenCalledOnce();
+
+  state.shells.set("one", shell({ hasPendingUserInput: true }));
+  expect(TestNotification.sent[1]?.title).toBe("Input needed");
+  expect(state.sound).toHaveBeenLastCalledWith("input", expect.any(Function));
 });

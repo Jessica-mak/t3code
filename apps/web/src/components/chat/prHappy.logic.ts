@@ -249,7 +249,7 @@ interface ConductorQaChecklist {
   readonly url: string | null;
 }
 
-type QaComment = Comment & Pick<PullRequestComment, "createdAt" | "editedAt" | "kind">;
+export type QaComment = Comment & Pick<PullRequestComment, "createdAt" | "editedAt" | "kind">;
 
 export function latestConductorQaChecklist(
   comments: ReadonlyArray<QaComment>,
@@ -311,12 +311,7 @@ function readQaSummary(body: string) {
   return { counts, total: total ?? counted, counted };
 }
 
-export function resolveQaChecklistCounts(comments: ReadonlyArray<QaComment>): {
-  readonly counts: Readonly<QaCounts>;
-  readonly previousRun: boolean;
-  readonly url: string | null;
-} | null {
-  const checklist = latestConductorQaChecklist(comments);
+export function latestQaResults(comments: ReadonlyArray<QaComment>) {
   let latest: {
     comment: QaComment;
     summary: NonNullable<ReturnType<typeof readQaSummary>>;
@@ -327,6 +322,16 @@ export function resolveQaChecklistCounts(comments: ReadonlyArray<QaComment>): {
     const summary = readQaSummary(comment.body);
     if (summary) latest = { comment, summary };
   }
+  return latest;
+}
+
+export function resolveQaChecklistCounts(comments: ReadonlyArray<QaComment>): {
+  readonly counts: Readonly<QaCounts>;
+  readonly previousRun: boolean;
+  readonly url: string | null;
+} | null {
+  const checklist = latestConductorQaChecklist(comments);
+  const latest = latestQaResults(comments);
   if (latest === null) {
     return (
       checklist && {

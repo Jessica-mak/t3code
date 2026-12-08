@@ -102,3 +102,32 @@ describe("playNotificationSound", () => {
     expect(audio.started).toBe(1);
   });
 });
+
+it("falls back to the bundled sounds and coalesces alerts sharing a default", async () => {
+  vi.stubGlobal("indexedDB", {
+    open() {
+      throw new Error("Storage unavailable");
+    },
+  });
+  const { playNotificationSound } = await loadUnlocked();
+  await playNotificationSound("failed", () => true);
+  await playNotificationSound("input", () => true);
+  await playNotificationSound("qaResults", () => true);
+  await playNotificationSound("prMerged", () => true);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(audio.started).toBe(2);
+});
+
+it("rejects oversized files and files the audio context cannot decode", async () => {
+  using decode = vi.spyOn(FakeAudioContext.prototype, "decodeAudioData");
+  decode.mockRejectedValue(new Error("Invalid audio"));
+  const { chooseNotificationSound, MAX_NOTIFICATION_SOUND_BYTES } =
+    await import("./threadNotifications");
+  const oversized = new File([new ArrayBuffer(MAX_NOTIFICATION_SOUND_BYTES + 1)], "large.wav");
+  expect(await chooseNotificationSound("input", oversized)).toBe("too-large");
+  expect(decode).not.toHaveBeenCalled();
+
+  const invalid = new File(["unrecognised audio"], "bad.wav", { type: "audio/wav" });
+  expect(await chooseNotificationSound("input", invalid)).toBe("invalid-audio");
+  expect(decode).toHaveBeenCalledOnce();
+});

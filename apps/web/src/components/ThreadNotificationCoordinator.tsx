@@ -8,11 +8,18 @@ import {
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import type { AnyRouter } from "@tanstack/react-router";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  OrchestrationV2ThreadShell,
+  ThreadId,
+  ThreadPullRequestLink,
+  ThreadPullRequestSnapshot,
+} from "@t3tools/contracts";
 import { monitorHoldsWakeCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
-import type { AtomRegistry } from "effect/reactivity";
+import { AtomRegistry } from "effect/reactivity";
+import * as Effect from "effect/Effect";
 import {
   CircleAlertIcon,
   CircleCheckIcon,
@@ -23,11 +30,13 @@ import {
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
 import { isWindowsPlatform } from "../lib/utils";
 import { environmentSummaries } from "../state/presentation";
+import { pullRequestEnvironment } from "../state/pullRequests";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
 import {
   hasDesktopNotifications,
   hasNotificationSound,
+  notificationKindEnabled,
   playNotificationSound,
   setNotificationBadge,
   threadNotificationTag,
@@ -41,6 +50,15 @@ import {
   type ThreadNotificationKind,
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
+import {
+  canNotifyPullRequest,
+  newerQaResults,
+  newestPullRequestTarget,
+  pullRequestAlerts,
+  pullRequestNotificationKey,
+  type PullRequestAlert,
+} from "./pullRequestNotifications.logic";
+import { pullRequestPanelReference } from "./pullRequest/usePullRequestDetail";
 import { toastManager } from "./ui/toast";
 
 interface NotificationState extends ThreadNotificationObservation {
@@ -52,10 +70,25 @@ interface NotificationState extends ThreadNotificationObservation {
 
 type ToastId = ReturnType<typeof toastManager.add>;
 
+interface PullRequestTarget {
+  readonly environmentId: EnvironmentId;
+  readonly state: NotificationState;
+  readonly link: ThreadPullRequestLink;
+  readonly snapshot: ThreadPullRequestSnapshot;
+}
+
+interface ObservedPullRequest {
+  snapshot: ThreadPullRequestSnapshot;
+  qaAfter: number;
+  qaRequestedThrough: number;
+  qaRequest: { controller: AbortController; environmentId: EnvironmentId } | null;
+}
+
 interface WatchedEnvironment {
   unsubscribe: () => void;
   previous: Map<ThreadId, NotificationState>;
   reconnecting: boolean;
+  pullRequests: Map<string, PullRequestTarget[]>;
   readonly gate: ReturnType<typeof createThreadNotificationGate<ThreadId>>;
 }
 
@@ -72,6 +105,7 @@ export function startThreadNotifications(
     { environmentId: EnvironmentId; threadId: ThreadId; notification: Notification }
   >();
   const watched = new Map<EnvironmentId, WatchedEnvironment>();
+  const observedPullRequests = new Map<string, ObservedPullRequest>();
 
   const trackNotification = (
     environmentId: EnvironmentId,
@@ -133,33 +167,69 @@ export function startThreadNotifications(
   const present = (
     environmentId: EnvironmentId,
     state: NotificationState,
-    kind: ThreadNotificationKind,
+    event: ThreadNotificationKind | PullRequestAlert,
+    pullRequestKey?: string,
   ) => {
     const { thread, status } = state;
+    const kind = typeof event === "string" ? event : event.kind;
     if (
       registry
         .get(environmentThreadShells.hiddenThreadKeysAtom)
         .has(threadKey({ environmentId, threadId: thread.id }))
     )
       return;
-    const { notificationMode: mode, inAppNotificationsEnabled } = getClientSettings();
+    const settings = getClientSettings();
+    if (!notificationKindEnabled(kind, settings)) return;
+    const { notificationMode: mode, inAppNotificationsEnabled } = settings;
     const active = activeThread();
     const title =
       kind === "completion"
         ? m(msg("Thread completed"))
-        : status === "approval"
-          ? m(msg("Approval needed"))
-          : status === "limited"
-            ? m(msg("Usage limit reached"))
-            : status === "failed"
-              ? m(msg("Thread failed"))
-              : status === "request"
-                ? m(msg("Guest request"))
-                : m(msg("Input needed"));
+        : kind !== "input"
+          ? thread.title
+          : status === "approval"
+            ? m(msg("Approval needed"))
+            : status === "request"
+              ? m(msg("Guest request"))
+              : m(msg("Input needed"));
+    let body = thread.title;
+    switch (event) {
+      case "failed":
+        body =
+          status === "limited"
+            ? m(msg("Thread hit a usage limit."))
+            : m(msg("Thread stopped with an error."));
+        break;
+      case "input":
+      case "completion":
+        break;
+      default:
+        switch (event.kind) {
+          case "prChecksFailed":
+            body = m(msg("Pull request checks failed."));
+            break;
+          case "prMerged":
+            body = m(msg("Pull request merged."));
+            break;
+          case "prReview":
+            body = event.approved
+              ? m(msg("Pull request approved."))
+              : m(msg("Changes requested on the pull request."));
+            break;
+          case "qaResults":
+            body = m(msg`QA: ${{ passed: event.passed }} of ${{ total: event.total }} passed`);
+            break;
+        }
+    }
+    const success = kind === "completion" || kind === "prMerged";
+    const error = (kind === "failed" && status === "failed") || kind === "prChecksFailed";
     if (hasNotificationSound(mode)) {
-      void playNotificationSound(kind, () =>
-        hasNotificationSound(getClientSettings().notificationMode),
-      );
+      void playNotificationSound(kind, () => {
+        const current = getClientSettings();
+        return (
+          notificationKindEnabled(kind, current) && hasNotificationSound(current.notificationMode)
+        );
+      });
     }
     if (
       inAppNotificationsEnabled &&
@@ -170,23 +240,22 @@ export function startThreadNotifications(
       const toastKey = threadKey({ environmentId, threadId: thread.id });
       const toastId: ToastId = toastManager.add({
         onRemove: (): void => forgetToast(toastKey, toastId),
-        type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
+        type: success ? "success" : error ? "error" : "warning",
         title,
-        description: thread.title,
+        description: body,
         data: {
           hideCopyButton: true,
-          leadingIcon:
-            kind === "completion" ? (
-              <CircleCheckIcon aria-hidden className="size-4 text-success-foreground" />
-            ) : status === "approval" ? (
-              <ShieldQuestionIcon aria-hidden className="size-4 text-warning-foreground" />
-            ) : status === "limited" ? (
-              <CircleAlertIcon aria-hidden className="size-4 text-warning-foreground" />
-            ) : status === "failed" ? (
-              <CircleAlertIcon aria-hidden className="size-4 text-destructive-foreground" />
-            ) : (
-              <MessageCircleQuestionIcon aria-hidden className="size-4 text-info-foreground" />
-            ),
+          leadingIcon: success ? (
+            <CircleCheckIcon aria-hidden className="size-4 text-success-foreground" />
+          ) : kind === "input" && status === "approval" ? (
+            <ShieldQuestionIcon aria-hidden className="size-4 text-warning-foreground" />
+          ) : error ? (
+            <CircleAlertIcon aria-hidden className="size-4 text-destructive-foreground" />
+          ) : kind === "failed" ? (
+            <CircleAlertIcon aria-hidden className="size-4 text-warning-foreground" />
+          ) : (
+            <MessageCircleQuestionIcon aria-hidden className="size-4 text-info-foreground" />
+          ),
         },
         actionProps: {
           children: m(msg("Open thread")),
@@ -211,8 +280,12 @@ export function startThreadNotifications(
       return;
     try {
       const notification = new Notification(title, {
-        body: thread.title,
-        tag: threadNotificationTag(environmentId, thread.id),
+        body,
+        tag: threadNotificationTag(
+          environmentId,
+          thread.id,
+          pullRequestKey === undefined ? undefined : `${pullRequestKey}:${kind}`,
+        ),
         silent: true,
         // Windows drops clicks after a toast moves into Notification Center.
         requireInteraction: kind === "completion" && isWindowsPlatform(navigator.platform),
@@ -229,6 +302,117 @@ export function startThreadNotifications(
       });
     } catch {
       // Some browsers expose Notification but reject desktop presentation.
+    }
+  };
+
+  const eligiblePullRequestTarget = (key: string, now: number) => {
+    const hidden = registry.get(environmentThreadShells.hiddenThreadKeysAtom);
+    for (const entry of watched.values()) {
+      if (entry.reconnecting) continue;
+      const target = entry.pullRequests.get(key)?.find(({ environmentId, state }) =>
+        canNotifyPullRequest({
+          archived: state.thread.archivedAt !== null,
+          snoozed: isSnoozedForNotification(state.thread, null, now),
+          hidden: hidden.has(threadKey({ environmentId, threadId: state.thread.id })),
+        }),
+      );
+      if (target) return target;
+    }
+  };
+
+  const readQa = (key: string, observed: ObservedPullRequest) => {
+    const { snapshot } = observed;
+    const through = Date.parse(snapshot.updatedAt ?? "");
+    if (
+      observed.qaRequest ||
+      snapshot.state !== "open" ||
+      !(through > observed.qaRequestedThrough) ||
+      !getClientSettings().qaResultsNotificationsEnabled
+    )
+      return;
+    const target = eligiblePullRequestTarget(key, Date.now());
+    if (!target) return;
+
+    const { environmentId, state, link } = target;
+    const atom = pullRequestEnvironment.activity({
+      environmentId,
+      input: pullRequestPanelReference({ ...link, projectId: state.raw.projectId }),
+    });
+    const controller = new AbortController();
+    observed.qaRequest = { controller, environmentId };
+    observed.qaRequestedThrough = through;
+    const current = registry.get(atom);
+    if (!current.waiting) registry.refresh(atom);
+    void Effect.runPromise(AtomRegistry.getResult(registry, atom, { suspendOnWaiting: true }), {
+      signal: controller.signal,
+    })
+      .then(
+        ({ comments }) => {
+          if (controller.signal.aborted || observed.snapshot.state !== "open") return;
+          const result = newerQaResults(comments, observed.qaAfter);
+          if (!result) return;
+          observed.qaAfter = result.createdAt;
+          const destination = eligiblePullRequestTarget(key, Date.now());
+          if (destination) present(destination.environmentId, destination.state, result.alert, key);
+        },
+        () => undefined,
+      )
+      .finally(() => {
+        if (observed.qaRequest?.controller !== controller) return;
+        observed.qaRequest = null;
+        if (!controller.signal.aborted) readQa(key, observed);
+      });
+  };
+
+  const observePullRequests = (
+    entry: WatchedEnvironment,
+    next: Map<string, PullRequestTarget[]>,
+    baseline: boolean,
+    now: number,
+  ) => {
+    const prior = entry.pullRequests;
+    entry.pullRequests = next;
+    for (const [key, targets] of next) {
+      const observed = observedPullRequests.get(key);
+      const newest = newestPullRequestTarget(targets, observed?.snapshot);
+      if (!newest) continue;
+      const { snapshot } = newest;
+      const updatedAt = Date.parse(snapshot.updatedAt ?? snapshot.syncedAt);
+      if (!observed) {
+        observedPullRequests.set(key, {
+          snapshot,
+          qaAfter: updatedAt,
+          qaRequestedThrough: updatedAt,
+          qaRequest: null,
+        });
+        continue;
+      }
+      const previous = observed.snapshot;
+      observed.snapshot = snapshot;
+      const target = baseline ? undefined : eligiblePullRequestTarget(key, now);
+      if (target) {
+        for (const alert of pullRequestAlerts(previous, snapshot)) {
+          present(target.environmentId, target.state, alert, key);
+        }
+      }
+      if (
+        !target ||
+        snapshot.state !== "open" ||
+        !getClientSettings().qaResultsNotificationsEnabled
+      ) {
+        observed.qaAfter = Math.max(observed.qaAfter, updatedAt);
+        observed.qaRequestedThrough = Math.max(observed.qaRequestedThrough, updatedAt);
+      } else if (
+        Date.parse(snapshot.updatedAt ?? "") > Date.parse(previous.updatedAt ?? previous.syncedAt)
+      ) {
+        readQa(key, observed);
+      }
+    }
+    for (const key of prior.keys()) {
+      if (next.has(key) || [...watched.values()].some((other) => other.pullRequests.has(key)))
+        continue;
+      observedPullRequests.get(key)?.qaRequest?.controller.abort();
+      observedPullRequests.delete(key);
     }
   };
 
@@ -274,7 +458,9 @@ export function startThreadNotifications(
         status === "approval" ||
         status === "failed" ||
         status === "limited";
-      const requestId = needsAttention ? resolveBackgroundThreadRequest(thread).requestId : null;
+      const failed = status === "failed" || status === "limited";
+      const requestId =
+        needsAttention && !failed ? resolveBackgroundThreadRequest(thread).requestId : null;
       // Queued messages become the latest run while a request stays pending, so a request
       // with an id is keyed by that id alone and announces once.
       const attention = !needsAttention
@@ -292,6 +478,7 @@ export function startThreadNotifications(
         thread,
         status,
         attention,
+        attentionKind: failed ? ("failed" as const) : ("input" as const),
         requestId,
         settled,
         completedAt: settled ? completedAt : null,
@@ -300,28 +487,57 @@ export function startThreadNotifications(
       next.set(thread.id, state);
       changed.push([prior, state]);
     }
+    const reconnecting = entry.reconnecting;
     entry.reconnecting = false;
     entry.previous = next;
     entry.gate.retain(new Set(next.keys()));
     const now = Date.now();
+    const pullRequests = new Map<string, PullRequestTarget[]>();
+    for (const state of next.values()) {
+      for (const link of state.raw.pullRequests ?? []) {
+        if (link.source === "stack-dismissed" || link.snapshot === null) continue;
+        const key = pullRequestNotificationKey(link);
+        const target = { environmentId, state, link, snapshot: link.snapshot };
+        const links = pullRequests.get(key);
+        if (links) links.push(target);
+        else pullRequests.set(key, [target]);
+      }
+    }
+    observePullRequests(entry, pullRequests, reconnecting, now);
     for (const [prior, state] of changed) {
-      entry.gate.observe(state.thread.id, prior, state, {
-        archived: state.thread.archivedAt !== null,
-        quiet: state.raw.latestRunStopRequested === true,
-        snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
-      });
+      entry.gate.observe(
+        state.thread.id,
+        reconnecting && state.attentionKind === "failed" ? undefined : prior,
+        state,
+        {
+          archived: state.thread.archivedAt !== null,
+          quiet: state.raw.latestRunStopRequested === true,
+          snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
+        },
+      );
     }
   };
 
-  const watchEnvironment = (environmentId: EnvironmentId): WatchedEnvironment => {
+  const watchEnvironment = (environmentId: EnvironmentId) => {
     const entry: WatchedEnvironment = {
       previous: new Map(),
-      reconnecting: false,
+      reconnecting: true,
+      pullRequests: new Map(),
       unsubscribe: () => {},
       gate: createThreadNotificationGate<ThreadId>((threadId, kind) => {
         const state = entry.previous.get(threadId);
         if (state) present(environmentId, state, kind);
       }),
+    };
+    watched.set(environmentId, entry);
+    const abortQa = () => {
+      for (const key of entry.pullRequests.keys()) {
+        const observed = observedPullRequests.get(key);
+        if (observed?.qaRequest?.environmentId !== environmentId) continue;
+        observed.qaRequest.controller.abort();
+        observed.qaRequest = null;
+        observed.qaAfter = Math.max(observed.qaAfter, observed.qaRequestedThrough);
+      }
     };
     let threads: ReadonlyArray<OrchestrationV2ThreadShell> | null = null;
     const unsubscribeShell = registry.subscribe(
@@ -336,6 +552,7 @@ export function startThreadNotifications(
           return;
         }
         entry.reconnecting = true;
+        abortQa();
         entry.gate.pause();
       },
       { immediate: true },
@@ -356,8 +573,9 @@ export function startThreadNotifications(
       unsubscribeRequests();
       unsubscribeDelegated();
       entry.gate.clear();
+      abortQa();
+      observePullRequests(entry, new Map(), true, Date.now());
     };
-    return entry;
   };
 
   const syncEnvironments = () => {
@@ -372,7 +590,7 @@ export function startThreadNotifications(
       watched.delete(environmentId);
     }
     for (const environmentId of environmentIds) {
-      if (!watched.has(environmentId)) watched.set(environmentId, watchEnvironment(environmentId));
+      if (!watched.has(environmentId)) watchEnvironment(environmentId);
     }
   };
 

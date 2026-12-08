@@ -4,6 +4,24 @@ import { msg, type Msg } from "gt-react";
 
 import completionUrl from "./assets/notification-completion.mp3";
 import inputUrl from "./assets/notification-input.mp3";
+import {
+  type NotificationSoundKind,
+  type StoredNotificationSound,
+  readNotificationSound,
+  writeNotificationSound,
+} from "./notificationSoundStore";
+
+export const NOTIFICATION_ENABLED_SETTINGS = {
+  failed: "failedNotificationsEnabled",
+  prChecksFailed: "prChecksFailedNotificationsEnabled",
+  prMerged: "prMergedNotificationsEnabled",
+  prReview: "prReviewNotificationsEnabled",
+  qaResults: "qaResultsNotificationsEnabled",
+} as const satisfies Partial<Record<NotificationSoundKind, keyof ClientSettings>>;
+
+export function notificationKindEnabled(kind: NotificationSoundKind, settings: ClientSettings) {
+  return kind === "completion" || kind === "input" || settings[NOTIFICATION_ENABLED_SETTINGS[kind]];
+}
 
 type NotificationMode = ClientSettings["notificationMode"];
 export const NOTIFICATION_MODE_LABELS = {
@@ -26,8 +44,15 @@ const TAG_HASH_PRIME = 0x100000001b3n;
 const TAG_HASH_MASK = 0xffffffffffffffffn;
 
 /** Windows drops toast notifications with the 73-character environment/thread tag. */
-export function threadNotificationTag(environmentId: EnvironmentId, threadId: ThreadId): string {
-  const key = `${environmentId}:${threadId}`;
+export function threadNotificationTag(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  suffix?: string,
+): string {
+  const key =
+    suffix === undefined
+      ? `${environmentId}:${threadId}`
+      : `${environmentId}:${threadId}:${suffix}`;
   let hash = TAG_HASH_OFFSET_BASIS;
   for (let index = 0; index < key.length; index += 1) {
     hash ^= BigInt(key.charCodeAt(index));
@@ -82,6 +107,7 @@ export function setNotificationBadge(count: number) {
 }
 
 let audioContext: AudioContext | undefined;
+let defaultSoundsPreloaded = false;
 const buffers = new Map<string, Promise<AudioBuffer>>();
 /** When each sound's current playback ends, on the audio context's clock. */
 const playingUntil = new Map<string, number>();
@@ -103,34 +129,76 @@ function loadNotificationBuffer(context: AudioContext, url: string): Promise<Aud
 
 /** Called from a gesture so browsers allow later background playback. */
 export function unlockNotificationAudio() {
-  const firstUnlock = audioContext === undefined;
+  if (typeof AudioContext === "undefined") return;
   audioContext ??= new AudioContext();
   void audioContext.resume().catch(() => undefined);
-  if (!firstUnlock) return;
+  if (defaultSoundsPreloaded) return;
+  defaultSoundsPreloaded = true;
   // Fetch and decode during interaction so the first alert is ready when the thread finishes.
   for (const url of [completionUrl, inputUrl]) {
     void loadNotificationBuffer(audioContext, url).catch(() => undefined);
   }
 }
 
-export async function playNotificationSound(
-  kind: "completion" | "input",
-  shouldPlay: () => boolean,
-) {
-  if (!audioContext || audioContext.state !== "running") return;
-  const context = audioContext;
-  const url = kind === "completion" ? completionUrl : inputUrl;
+export const MAX_NOTIFICATION_SOUND_BYTES = 2 * 1024 * 1024;
+const customBuffers = new WeakMap<StoredNotificationSound, Promise<AudioBuffer>>();
+
+function decodeCustomSound(context: AudioContext, sound: StoredNotificationSound) {
+  let decoded = customBuffers.get(sound);
+  if (!decoded) {
+    decoded = sound.audio.arrayBuffer().then((data) => context.decodeAudioData(data));
+    customBuffers.set(sound, decoded);
+  }
+  return decoded;
+}
+
+export async function chooseNotificationSound(kind: NotificationSoundKind, file: File) {
+  if (file.size > MAX_NOTIFICATION_SOUND_BYTES) return "too-large";
+  const sound = { name: file.name, audio: file };
   try {
-    const decoded = await loadNotificationBuffer(context, url);
+    audioContext ??= new AudioContext();
+    await decodeCustomSound(audioContext, sound);
+  } catch {
+    return "invalid-audio";
+  }
+  return (await writeNotificationSound(kind, sound)) ? "saved" : "storage-failed";
+}
+
+async function resolveNotificationBuffer(context: AudioContext, kind: NotificationSoundKind) {
+  const url = kind === "input" || kind === "failed" ? inputUrl : completionUrl;
+  const preloaded = buffers.get(url);
+  const sound = await readNotificationSound(kind);
+  if (sound) {
+    const decoded = await decodeCustomSound(context, sound).catch(() => null);
+    if (decoded) return { key: kind, decoded };
+  }
+  return { key: url, decoded: await (preloaded ?? loadNotificationBuffer(context, url)) };
+}
+
+export async function playNotificationSound(
+  kind: NotificationSoundKind,
+  shouldPlay: () => boolean,
+  preview = false,
+) {
+  const context = audioContext;
+  if (!context) return;
+  try {
+    if (preview && context.state !== "running") await context.resume();
+    if (context.state !== "running") return;
+    const { key, decoded } = await resolveNotificationBuffer(context, kind);
     if (!shouldPlay() || context.state !== "running") return;
-    // Coalesce same-sound bursts after decode to avoid clipping; input and completion alerts keep separate slots.
-    if (context.currentTime < (playingUntil.get(url) ?? 0)) return;
+    if (!preview && context.currentTime < (playingUntil.get(key) ?? 0)) return;
     const source = context.createBufferSource();
     source.buffer = decoded;
     source.connect(context.destination);
     source.start();
-    playingUntil.set(url, context.currentTime + decoded.duration);
+    if (!preview) playingUntil.set(key, context.currentTime + decoded.duration);
   } catch {
     // A failed load is retried on the next alert.
   }
+}
+
+export function previewNotificationSound(kind: NotificationSoundKind) {
+  unlockNotificationAudio();
+  return playNotificationSound(kind, () => true, true);
 }

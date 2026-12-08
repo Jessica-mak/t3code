@@ -1,6 +1,6 @@
 import { EnvironmentId, ThreadId, type DiscoveredLocalServer } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { page } from "vite-plus/test/browser";
 
 const shell = vi.hoisted(() => ({ openExternal: vi.fn(async (_url: string) => undefined) }));
 
@@ -49,7 +49,7 @@ vi.mock(import("../../portDiscoveryState"), async (importOriginal) => ({
     ),
 }));
 
-import { act, fakeTimers, render } from "../../../test/render";
+import { render } from "../../../test/render";
 import { ThreadServersPanel } from "./ThreadServersPanel";
 
 const panel = (threadId: string) => (
@@ -58,28 +58,6 @@ const panel = (threadId: string) => (
     threadId={ThreadId.make(threadId)}
   />
 );
-
-it("pages servers four at a time, collapses back, and resets on thread switch", async () => {
-  await using screen = await render(panel("a"));
-  const count = (selector: string) => screen.container.querySelectorAll(selector).length;
-  const expectRows = (rows: number) => vi.waitFor(() => expect(count("li")).toBe(rows));
-
-  await expectRows(4);
-  await page.getByRole("button", { name: "Show 4 more" }).click();
-  await expectRows(8);
-  expect(count("[data-thread-details-server-overflow]")).toBe(4);
-  await page.getByRole("button", { name: "Show 2 more" }).click();
-  await expectRows(10);
-  await page.getByRole("button", { name: "Show less" }).click();
-  await expectRows(4);
-
-  await page.getByRole("button", { name: "Show 4 more" }).click();
-  await expectRows(8);
-  await screen.rerender(panel("b"));
-  await expectRows(4);
-  await screen.rerender(panel("a"));
-  await expectRows(4);
-});
 
 it("opens a remote server in the system browser through the forward a modified click starts", async () => {
   shell.openExternal.mockClear();
@@ -90,16 +68,20 @@ it("opens a remote server in the system browser through the forward a modified c
   );
 });
 
-it("shares the hover delay between adjacent server rows", async () => {
-  await using screen = await render(panel("hover"));
-  const first = screen.getByRole("button", { name: /^localhost:3000/ });
-  const second = screen.getByRole("button", { name: /^localhost:3001/ });
-  await expect.element(second).toBeVisible();
-  using _timers = fakeTimers();
-  await userEvent.hover(first);
-  await act(() => vi.advanceTimersByTime(200));
-  expect(first.element()).toHaveAttribute("data-popup-open");
-  await userEvent.hover(second);
-  await act(() => vi.advanceTimersByTime(1));
-  expect(second.element()).toHaveAttribute("data-popup-open");
+it("collapses the list to a count and remembers it for other threads", async () => {
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => localStorage.removeItem("t3code:thread-details:servers-collapsed"));
+  {
+    await using _screen = await render(panel("a"));
+    const toggle = page.getByRole("button", { name: "Servers" });
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+    await toggle.click();
+    await expect.element(page.getByRole("button", { name: "Servers 10" })).toBeVisible();
+    await expect.element(page.getByText("localhost:3000", { exact: true })).not.toBeInTheDocument();
+  }
+  await using _other = await render(panel("b"));
+  const toggle = page.getByRole("button", { name: "Servers 10" });
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect.element(page.getByText("localhost:3000", { exact: true })).toBeVisible();
 });

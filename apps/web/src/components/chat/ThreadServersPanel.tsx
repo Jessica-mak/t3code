@@ -16,12 +16,14 @@ import { isLoopbackHost } from "@t3tools/shared/preview";
 import { T, useGT, Var } from "gt-react";
 import { m } from "~/i18n/messages";
 import { CableIcon, GlobeIcon, SquareIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
+import * as Schema from "effect/Schema";
 import { type MouseEvent, useState } from "react";
 
 import {
   resolveExternalServerUrl,
   tunnelsEnvironmentLoopback,
 } from "../../browser/browserTargetResolver";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { readLocalApi } from "../../localApi";
 import { cn, isMacPlatform } from "../../lib/utils";
 import { useThreadDiscoveredPorts } from "../../portDiscoveryState";
@@ -48,6 +50,7 @@ import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { THREAD_DETAILS_PANEL_ICON_CLASS } from "./threadDetailsPanelStyles";
 
 const SERVER_PAGE_COUNT = 4;
+const SERVERS_COLLAPSED_KEY = "t3code:thread-details:servers-collapsed";
 
 const serverKey = (server: DiscoveredLocalServer) => `${server.pid}:${server.port}`;
 
@@ -89,6 +92,7 @@ function ThreadServersList(props: ThreadServersPanelProps) {
   const [stoppingKey, setStoppingKey] = useState<string | null>(null);
   const [forwardingPort, setForwardingPort] = useState<number | null>(null);
   const [visibleCount, setVisibleCount] = useState(SERVER_PAGE_COUNT);
+  const [collapsed, setCollapsed] = useLocalStorage(SERVERS_COLLAPSED_KEY, false, Schema.Boolean);
 
   if (servers.length === 0) return null;
   const externalClickLabel = isMacPlatform(navigator.platform) ? "⌘-click" : "Ctrl-click";
@@ -179,6 +183,11 @@ function ThreadServersList(props: ThreadServersPanelProps) {
     <ThreadDetailsSection
       headingId="thread-details-servers-heading"
       title={gt({ context: "thread details section: running dev servers" })`Servers`}
+      collapse={{
+        collapsed,
+        onCollapsedChange: setCollapsed,
+        summary: servers.length.toLocaleString(),
+      }}
     >
       <ul className="m-0 list-none p-0">
         {servers.slice(0, visibleCount).map((server, index) => {

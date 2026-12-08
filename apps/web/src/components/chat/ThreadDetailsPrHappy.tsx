@@ -6,7 +6,7 @@ import type {
   PullRequestRef,
 } from "@t3tools/contracts";
 import { plural, useGT } from "gt-react";
-import { ArrowUpRightIcon, RocketIcon, ScanSearchIcon } from "lucide-react";
+import { ArrowUpRightIcon, GitBranchIcon, RocketIcon, ScanSearchIcon } from "lucide-react";
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 
 import { LIVE_REFRESH_MIN_INTERVAL_MS, useLiveRefresh } from "~/hooks/useLiveRefresh";
@@ -309,6 +309,39 @@ function deploymentStat(
   };
 }
 
+/** How far the head is behind its base, from the comparison the PR read already carries. */
+function baseStat(
+  gt: ReturnType<typeof useGT>,
+  detail: Pick<PullRequestDetail, "url" | "baseBranch" | "baseComparison" | "behindBy">,
+): Stat | null {
+  const { baseBranch } = detail;
+  if (detail.baseComparison === "up-to-date") {
+    return {
+      icon: <GitBranchIcon aria-hidden className={cn("size-4 shrink-0", TONE.success)} />,
+      label: gt({ context: "pull request base branch" })`Base`,
+      value: gt`Up to date`,
+      valueTone: "success",
+      title: gt`Up to date with ${{ baseBranch }}`,
+      detail: gt`Has every commit on ${{ baseBranch }}`,
+      url: detail.url,
+    };
+  }
+  if (detail.baseComparison !== "behind") return null;
+  const count = detail.behindBy;
+  return {
+    icon: <GitBranchIcon aria-hidden className={cn("size-4 shrink-0", TONE.pending)} />,
+    label: gt({ context: "pull request base branch" })`Base`,
+    value: count === undefined ? gt`Behind` : gt`${{ count }} behind`,
+    valueTone: "pending",
+    title:
+      count === undefined
+        ? gt`Behind ${{ baseBranch }}`
+        : gt`${{ count }} ${plural({ count }, { one: "commit", other: "commits" })} behind ${{ baseBranch }}`,
+    detail: gt`Update the branch to catch up`,
+    url: detail.url,
+  };
+}
+
 // The QA report's status colours, in its worst-to-best order.
 const QA_STATUS_TONE = {
   not_run: "text-qa-not-run",
@@ -480,7 +513,7 @@ function reviewStat(
   };
 }
 
-/** PR happy: CI/CD checks, the QA level and Conductor's findings for the current pull request. */
+/** PR happy: CI/CD checks, the QA level, Conductor's findings and base freshness for the current pull request. */
 export function ThreadDetailsPrHappy({
   environmentId,
   reference,
@@ -491,7 +524,16 @@ export function ThreadDetailsPrHappy({
   reference: PullRequestRef;
   detail: Pick<
     PullRequestDetail,
-    "url" | "headSha" | "headBranch" | "isDraft" | "checks" | "mergeability" | "state"
+    | "url"
+    | "headSha"
+    | "headBranch"
+    | "baseBranch"
+    | "baseComparison"
+    | "behindBy"
+    | "isDraft"
+    | "checks"
+    | "mergeability"
+    | "state"
   >;
   onOpen: (event: ReactMouseEvent<HTMLElement>, url: string) => void;
 }) {
@@ -572,12 +614,14 @@ export function ThreadDetailsPrHappy({
     review,
     deployment: deployment?.state ?? null,
   });
+  const base = detail.state === "open" ? baseStat(gt, detail) : null;
   const stats = [
     localCiQuery.data
       ? localCiStat(gt, localCiQuery.data.startedAt)
       : checksStat(gt, checks, `${detail.url}/checks`),
     qaStat(gt, qa, loading),
     reviewStat(gt, review, loading),
+    ...(base ? [base] : []),
     ...(deployment ? [deploymentStat(gt, deployment, detail.headSha)] : []),
   ];
   return (
@@ -585,7 +629,7 @@ export function ThreadDetailsPrHappy({
       <div className="px-2.5 pt-1.5 pb-0.5 text-2xs font-medium text-muted-foreground select-none">
         {gt`PR Health`}
       </div>
-      <div className={cn("grid gap-0.5", stats.length === 4 ? "grid-cols-2" : "grid-cols-3")}>
+      <div className={cn("grid gap-0.5", stats.length > 3 ? "grid-cols-2" : "grid-cols-3")}>
         {stats.map((stat, index) => (
           // oxlint-disable-next-line react/no-array-index-key -- the tiles are positional and never reorder
           <StatTile key={index} stat={stat} onOpen={onOpen} />

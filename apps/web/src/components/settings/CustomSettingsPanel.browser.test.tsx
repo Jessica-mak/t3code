@@ -1,5 +1,5 @@
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
-import { parseNewThreadLink } from "@t3tools/shared/promptLinks";
+import { parseNewThreadLink } from "@t3tools/client-runtime/prompt-links";
 import { describe, expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
@@ -38,7 +38,7 @@ describe("CustomSettingsPanel", () => {
     const link = parseNewThreadLink(screen.router?.state.location.searchStr ?? "");
     expect(link).toMatchObject({
       ok: true,
-      value: { kind: "new", repository: { owner: "Jessica-mak", name: "t3code" } },
+      value: { kind: "new", repository: { host: "github.com", path: "Jessica-mak/t3code" } },
     });
     expect(link.ok && link.value.kind === "new" && link.value.prompt.text).toMatch(
       /^Make my own sidebar pet for T3 Code from the pictures I've attached\./,

@@ -78,7 +78,7 @@ const detail = {
   ],
 };
 
-async function setup(onOpen = vi.fn()) {
+async function setup(onOpen = vi.fn(), overrides: Record<string, unknown> = {}) {
   const container = document.createElement("div");
   container.style.width = "300px";
   container.style.padding = "8px";
@@ -89,7 +89,7 @@ async function setup(onOpen = vi.fn()) {
     <ThreadDetailsPrHappy
       environmentId={EnvironmentId.make("environment")}
       reference={reference}
-      detail={detail as never}
+      detail={{ ...detail, ...overrides } as never}
       onOpen={onOpen}
     />,
     { container, router: false },
@@ -132,7 +132,7 @@ it("shows the regenerated checklist size instead of the previous run's completed
     .toHaveAttribute("data-pr-health-characters", "progress");
 });
 
-it("shows status tiles without a base branch row", async () => {
+it("leaves out the Base tile when the host reports no base comparison", async () => {
   await using screen = await setup();
   const text = screen.container.textContent ?? "";
   expect(text).not.toContain(detail.baseBranch);
@@ -163,7 +163,7 @@ it("shows the details on hover", async () => {
   }
 });
 
-it("adds a Deploy tile when the branch has a deployment", async () => {
+it("adds a Deploy tile beside the Base tile without cutting off either", async () => {
   data.deployment = {
     environment: "pr-environments",
     sha: HEAD,
@@ -172,10 +172,41 @@ it("adds a Deploy tile when the branch has a deployment", async () => {
     finishedAt: "2026-11-23T15:58:55Z",
     url: "https://github.com/o/r/actions/runs/1",
   };
-  await using screen = await setup();
+  await using screen = await setup(vi.fn(), { baseComparison: "behind", behindBy: 3 });
   expect(screen.container.textContent).toContain("Deploy0:43");
+  const base = screen.getByRole("button", { name: /Base/ }).element();
+  expect(base.querySelector(".truncate:last-child")!.scrollWidth).toBeLessThanOrEqual(
+    base.querySelector(".truncate:last-child")!.clientWidth,
+  );
   if (SHOTS) {
     await page.screenshot({ path: `${SHOTS}/deploy.png` });
   }
   data.deployment = null;
+});
+
+it("adds a Base tile with how many commits the branch is behind", async () => {
+  const onOpen = vi.fn();
+  await using screen = await setup(onOpen, { baseComparison: "behind", behindBy: 3 });
+  expect(screen.container.textContent).toContain("Base3 behind");
+  await userEvent.hover(screen.getByRole("button", { name: /Base/ }));
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog.getByText(`3 commits behind ${detail.baseBranch}`)).toBeVisible();
+  await userEvent.click(dialog.getByRole("button", { name: "Open on GitHub" }));
+  expect(onOpen).toHaveBeenCalledWith(expect.anything(), detail.url);
+  if (SHOTS) {
+    await page.screenshot({ path: `${SHOTS}/base.png` });
+  }
+});
+
+it("shows an up-to-date Base tile and hides it once the pull request is closed", async () => {
+  {
+    await using screen = await setup(vi.fn(), { baseComparison: "up-to-date", behindBy: 0 });
+    expect(screen.container.textContent).toContain("BaseUp to date");
+  }
+  await using closed = await setup(vi.fn(), {
+    baseComparison: "behind",
+    behindBy: 3,
+    state: "closed",
+  });
+  expect(closed.container.textContent).not.toContain("Base");
 });

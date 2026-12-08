@@ -22989,5 +22989,19 @@
   "15cf1e5f6faf65ee": "Ingen röst matchar.",
   "466fedece1f482ae": "Modell",
   "b04d07a7e53f477b": "OpenRouter-modellen som transkriberar din diktering.",
-  "e7099a2abf7a2773": "tts text till tal uppläsning läs upp röst uppspelning Grok OpenRouter ElevenLabs"
+  "e7099a2abf7a2773": "tts text till tal uppläsning läs upp röst uppspelning Grok OpenRouter ElevenLabs",
+  "3225867895e1464b": "Bas",
+  "927af79ddf9e1812": ["I fas med ", ["baseBranch"]],
+  "fcf5d394be9dc367": ["Har alla commits från ", ["baseBranch"]],
+  "80fa3742539617b7": "Efter",
+  "b3a15e5437e5f323": [["count"], " efter"],
+  "646eb09505988972": ["Efter ", ["baseBranch"]],
+  "65aeeaa15e3b804e": [
+    ["count"],
+    " ",
+    ["count", "plural", { "one": "commit", "other": "commits" }],
+    " efter ",
+    ["baseBranch"]
+  ],
+  "940e3f2f98e992f8": "Uppdatera grenen för att komma ikapp"
 }

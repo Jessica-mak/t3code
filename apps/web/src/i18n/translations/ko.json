@@ -21963,5 +21963,20 @@
   "15cf1e5f6faf65ee": "일치하는 음성이 없습니다.",
   "466fedece1f482ae": "모델",
   "b04d07a7e53f477b": "받아쓰기를 전사하는 OpenRouter 모델입니다.",
-  "e7099a2abf7a2773": "tts 텍스트 음성 변환 소리 내어 읽기 음성 재생 Grok OpenRouter ElevenLabs"
+  "e7099a2abf7a2773": "tts 텍스트 음성 변환 소리 내어 읽기 음성 재생 Grok OpenRouter ElevenLabs",
+  "3225867895e1464b": "베이스",
+  "927af79ddf9e1812": [["baseBranch"], " 기준 최신 상태"],
+  "fcf5d394be9dc367": [["baseBranch"], "의 모든 커밋을 포함합니다"],
+  "80fa3742539617b7": "뒤처짐",
+  "b3a15e5437e5f323": [["count"], "개 뒤처짐"],
+  "646eb09505988972": [["baseBranch"], "보다 뒤처짐"],
+  "65aeeaa15e3b804e": [
+    ["baseBranch"],
+    "보다 ",
+    ["count"],
+    "개의 ",
+    ["count", "plural", { "other": "커밋" }],
+    "이 뒤처짐"
+  ],
+  "940e3f2f98e992f8": "브랜치를 업데이트해 따라잡으세요"
 }

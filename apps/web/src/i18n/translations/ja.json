@@ -22130,5 +22130,20 @@
   "15cf1e5f6faf65ee": "一致する音声はありません。",
   "466fedece1f482ae": "モデル",
   "b04d07a7e53f477b": "音声入力を文字起こしする OpenRouter のモデル。",
-  "e7099a2abf7a2773": "tts 音声合成 読み上げ 音声 再生 Grok OpenRouter ElevenLabs"
+  "e7099a2abf7a2773": "tts 音声合成 読み上げ 音声 再生 Grok OpenRouter ElevenLabs",
+  "3225867895e1464b": "ベース",
+  "927af79ddf9e1812": [["baseBranch"], " と同期済み"],
+  "fcf5d394be9dc367": [["baseBranch"], " のすべてのコミットを含みます"],
+  "80fa3742539617b7": "遅れあり",
+  "b3a15e5437e5f323": [["count"], " 件遅れ"],
+  "646eb09505988972": [["baseBranch"], " より遅れています"],
+  "65aeeaa15e3b804e": [
+    ["baseBranch"],
+    " より ",
+    ["count"],
+    " ",
+    ["count", "plural", { "other": "コミット" }],
+    "遅れています"
+  ],
+  "940e3f2f98e992f8": "ブランチを更新して追いつきましょう"
 }

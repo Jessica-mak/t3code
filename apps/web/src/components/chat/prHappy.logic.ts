@@ -157,11 +157,14 @@ export function summarizeConductorReview(
 
 const QA_RESULT_STATUSES = {
   pass: "pass",
+  passed: "pass",
   fail: "fail",
+  failed: "fail",
   partial: "partial",
   blocked: "blocked",
   "with tester": "waiting",
   running: "waiting",
+  pending: "waiting",
   open: "not_run",
   "not run": "not_run",
   accepted: "out_of_scope",
@@ -281,30 +284,31 @@ const emptyQaCounts = (notRun = 0): QaCounts => ({
   out_of_scope: 0,
 });
 
-const QA_RESULTS_HEADING = /^##\s+QA\s+(?:round|results)\b/i;
-const QA_OVERALL_LINE = /^[ \t]*\*{0,2}Overall \(all (\d+)\):?\*{0,2}:?[^\S\r\n]+([^\r\n]+)/im;
+const QA_RESULTS_HEADING = /^#{2,3}\s+QA\s+(?:round|results)\b/i;
+// Authors word the all-checks line differently from round to round.
+const QA_SUMMARY_LINE =
+  /^[ \t]*\*{0,2}(?:Overall(?: \(all (\d+)\))?|Totals?|Consolidated checklist)\*{0,2}[ \t]*[:·—-]?\*{0,2}[ \t]+([^\r\n]+)/im;
 const QA_LATEST_SENTENCE = /\blatest results across all (\d+) checks are[ \t]+([^.!?\r\n]+)/i;
 const QA_STATUS_COUNT =
-  /^(\d+)\s+(pass|fail|partial|blocked|with tester|running|open|not run|accepted|skipped)(?:\s*\([^)]*\))?$/i;
+  /\b(\d+)\s+(passed|pass|failed|fail|partial|blocked|with tester|running|pending|open|not run|accepted|skipped)\b/gi;
 
 function readQaSummary(body: string) {
   if (!QA_RESULTS_HEADING.test(firstLine(body))) return null;
-  const summary = QA_OVERALL_LINE.exec(body) ?? QA_LATEST_SENTENCE.exec(body);
+  const summary = QA_SUMMARY_LINE.exec(body) ?? QA_LATEST_SENTENCE.exec(body);
   if (!summary) return null;
-  const total = Number(summary[1]);
-  if (!Number.isSafeInteger(total)) return null;
+  const total = summary[1] === undefined ? null : Number(summary[1]);
+  if (total !== null && !Number.isSafeInteger(total)) return null;
   const counts = emptyQaCounts();
   let counted = 0;
-  for (const entry of summary[2]!.trimEnd().replace(/\.$/, "").replaceAll("*", "").split(/[·,;]/)) {
-    const match = QA_STATUS_COUNT.exec(entry.trim());
-    if (!match) return null;
+  for (const match of summary[2]!.replaceAll("*", "").matchAll(QA_STATUS_COUNT)) {
     const count = Number(match[1]);
-    if (!Number.isSafeInteger(count) || counted + count > total) return null;
+    if (!Number.isSafeInteger(count)) return null;
     const label = match[2]!.toLowerCase() as keyof typeof QA_RESULT_STATUSES;
     counts[QA_RESULT_STATUSES[label]] += count;
     counted += count;
   }
-  return { counts, total, counted };
+  if (counted === 0 || (total !== null && counted > total)) return null;
+  return { counts, total: total ?? counted, counted };
 }
 
 export function resolveQaChecklistCounts(comments: ReadonlyArray<QaComment>): {

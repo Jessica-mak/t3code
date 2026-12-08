@@ -275,6 +275,45 @@ describe("resolveQaChecklistCounts", () => {
     expect(summarizeQaLedger(qa.counts)).toEqual({ passed: 20, total: 45, state: "running" });
   });
 
+  it("reads the Totals and Consolidated checklist lines from later #952 rounds", () => {
+    const regenerated = {
+      ...bot("## QA: 52 things to test\n\n<!-- conductor-qa:run:revision:1/3 -->"),
+      createdAt: "2026-11-30T21:13:23Z",
+      editedAt: "2026-12-07T11:26:16Z",
+    };
+    const round20 = {
+      ...comment(
+        "Jessica-mak",
+        "### QA round 20 on `1adf044`\n\n**Totals** · 41 passed, 2 partial (#43 and #50), 6 skipped, 2 accepted, 1 pending checklist update, 0 failed and 0 blocked.",
+      ),
+      createdAt: "2026-12-06T13:26:35Z",
+    };
+    expect(resolveQaChecklistCounts([round20])!.counts).toEqual({
+      pass: 41,
+      fail: 0,
+      partial: 2,
+      blocked: 0,
+      out_of_scope: 8,
+      waiting: 1,
+      not_run: 0,
+    });
+
+    const round22 = {
+      ...comment(
+        "Jessica-mak",
+        "## QA round 22 — #30 PASS\n\n- **Saved quote.** Quoted 2 lines.\n\n**Consolidated checklist** · 41 passed · 5 accepted · 6 skipped.",
+      ),
+      createdAt: "2026-12-07T13:49:23Z",
+    };
+    const qa = resolveQaChecklistCounts([regenerated, round20, round22])!;
+    expect(qa).toMatchObject({
+      counts: { pass: 41, out_of_scope: 11, not_run: 0 },
+      previousRun: false,
+      url: round22.url,
+    });
+    expect(summarizeQaLedger(qa.counts)).toMatchObject({ passed: 41, total: 52 });
+  });
+
   it("ignores review text and malformed newer summaries", () => {
     const review = { ...round11, kind: "review" as const };
     const malformed = { ...round11, body: "## QA Round 11\n\nOverall (all 45): 50 pass" };

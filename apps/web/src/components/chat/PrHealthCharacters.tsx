@@ -62,6 +62,7 @@ const SCENES: Record<PrHealthMood | "stew", Scene> = {
   },
   merged: {
     still: 4,
+    onEntry: true,
     repeat: true,
     clips: [{ id: "dream", row: 7, frames: 12, duration: 2100 }],
   },
@@ -111,7 +112,7 @@ function CharacterStage({ mood }: { readonly mood: PrHealthMood }) {
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [longProgress, setLongProgress] = useState(false);
   const animate = visible && !reducedMotion;
-  const canReplay = animate && (mood === "idle" || mood === "passed" || mood === "trouble");
+  const canReplay = animate && mood !== "progress";
   const scene = SCENES[longProgress ? "stew" : mood];
   const spriteRef = useRef<HTMLImageElement>(null);
   const replayRef = useRef<(() => void) | null>(null);
@@ -168,8 +169,8 @@ function CharacterStage({ mood }: { readonly mood: PrHealthMood }) {
     idle: gt`Play a PR Health character animation`,
     passed: gt`Replay PR Health celebration`,
     trouble: gt`Replay the transformation`,
+    merged: gt`Replay the merged PR dream`,
     progress: null,
-    merged: null,
   }[mood];
   const label = (canReplay && replayLabel) || gt`PR Health characters`;
 

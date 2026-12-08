@@ -137,7 +137,7 @@ it("switches to stew after five minutes of progress, even while hidden", async (
   expect(sprite().getAnimations()[0]?.id).toBe("peek");
 });
 
-it("replays idle clips without repeating and drifts the merged sleep letters on a timer", async () => {
+it("replays idle clips without repeating and plays the merged dream on entry, on click and on a timer", async () => {
   await using screen = await render(null);
   using _timers = fakeTimers();
   using _random = vi.spyOn(Math, "random").mockReturnValue(0.5);
@@ -163,12 +163,22 @@ it("replays idle clips without repeating and drifts the merged sleep letters on 
 
   await screen.rerender(<PrHealthCharacters mood="merged" />);
   expect(sprite().style.transform).toBe("translate(-320px, 0px)");
-  expect(animation()).toBeUndefined();
-  await act(() => vi.advanceTimersByTimeAsync(4.5 * 60_000));
+  await act(() => vi.advanceTimersByTimeAsync(0));
   expect(animation()?.id).toBe("dream");
   expect(animation()?.effect?.getTiming().iterations).toBe(1);
   animation()?.finish();
   expect(animation()).toBeUndefined();
+  await act(() => vi.advanceTimersByTimeAsync(4.5 * 60_000));
+  expect(animation()?.id).toBe("dream");
+  animation()?.finish();
+  await act(() => {
+    (
+      screen
+        .getByRole("button", { name: "Replay the merged PR dream" })
+        .element() as HTMLButtonElement
+    ).click();
+  });
+  expect(animation()?.id).toBe("dream");
 });
 
 it("plays transform once on trouble entry and replay, resting until the periodic look", async () => {

@@ -20,15 +20,14 @@ import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import * as DateTime from "effect/DateTime";
 import { msg, T, Var } from "gt-react";
 import {
-  CircleDashedIcon,
   CircleStopIcon,
   GitBranchIcon,
   MessageCircleIcon,
   ShieldQuestionIcon,
   TargetIcon,
-  TerminalIcon,
   TriangleAlertIcon,
 } from "lucide-react";
+import { Spinner } from "../ui/spinner";
 import { Fragment } from "react";
 import { m, type MessageResolver } from "~/i18n/messages";
 import { tickTextContent } from "~/lib/tickTextContent";
@@ -251,11 +250,10 @@ export function backgroundWorkNowItem(
   const newest = rows
     .filter((row) => row.activity)
     .toSorted((left, right) => right.updatedAtMs - left.updatedAtMs)[0];
-  const isCommand = (row: (typeof rows)[number]) => row.task.kind !== "subagent";
   const startedAtMs = only?.startedAtMs ?? null;
   return {
     id: `background-work:${input.threadId}`,
-    icon: rows.every(isCommand) ? <TerminalIcon /> : <CircleDashedIcon />,
+    icon: <Spinner aria-hidden />,
     title:
       only && typeof only.label !== "string" && only.task.label !== only.task.kind ? (
         <>

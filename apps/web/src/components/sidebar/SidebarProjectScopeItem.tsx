@@ -51,6 +51,8 @@ export function SidebarProjectScopeDrag(props: {
 
 export function SidebarProjectScopeItem(props: {
   item: { value: string; label: string };
+  index: number;
+  setSize: number;
   pinned: boolean;
   checked: boolean;
   dragDisabled: boolean;
@@ -59,7 +61,8 @@ export function SidebarProjectScopeItem(props: {
   children: ReactNode;
 }) {
   const gt = useGT();
-  const { item, pinned, checked, dragDisabled, onToggle, onContextMenu, children } = props;
+  const { item, index, setSize, pinned, checked, dragDisabled, onToggle, onContextMenu, children } =
+    props;
   const project = item.label;
   const { listeners, setActivatorNodeRef, setNodeRef, transform, isDragging } = useDraggable({
     id: item.value,
@@ -72,7 +75,10 @@ export function SidebarProjectScopeItem(props: {
   return (
     <ComboboxItem
       ref={ref}
-      value={item}
+      value={item.value}
+      index={index}
+      aria-posinset={index + 1}
+      aria-setsize={setSize}
       hideIndicator
       selectedFill={false}
       aria-label={project}

@@ -11,8 +11,12 @@ import {
 import { DraftId } from "~/composerDraftStore";
 import { AsyncResult } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+
+import "~/index.css";
 
 const state = vi.hoisted(() => ({
+  title: "Test PR",
   issuesSupported: false,
   isDraft: false,
   pullRequestState: "open" as PullRequestState,
@@ -62,7 +66,7 @@ const queryData = () => ({
   workspaceRoot: "/workspace",
   url: "https://github.com/owner/repo/pull/1",
   number: 1,
-  title: "Test PR",
+  title: state.title,
   state: state.pullRequestState,
   isDraft: state.isDraft,
   headSha: state.headSha,
@@ -238,6 +242,7 @@ async function setup() {
   state.updateToast.mockReset();
 
   state.issuesSupported = false;
+  state.title = "Test PR";
   state.headSha = "shown-head";
   state.isDraft = false;
   state.status = "success";
@@ -370,4 +375,35 @@ it("shows PR Happy only in the Next Verse project, even when a normal chat links
   state.pullRequestState = "closed";
   await rerender(workProject);
   expect(screen.container.querySelector('[data-testid="pr-happy-test"]')).toBeNull();
+});
+
+it("lays a right-to-left title out right to left in the row's card, so a long one keeps its opening words", async () => {
+  await using screen = await setup();
+  const title =
+    "إصلاح عرض الفواتير في لوحة التحكم عند تغيير العملة وإعادة حساب الضرائب لكل الفواتير المفتوحة في الحساب";
+  state.title = title;
+  await act(async () => {
+    await screen.rerender(
+      <ThreadDetailsPrRow
+        environmentId={EnvironmentId.make("environment")}
+        pr={null}
+        number={1}
+        status={null}
+        project={repositoryProject}
+        label="#1"
+        onOpen={vi.fn()}
+      />,
+    );
+  });
+  await userEvent.hover(screen.getByText(title));
+  const label = page.getByText(title, { exact: true }).nth(1);
+  await expect.element(label).toBeVisible();
+  const element = label.element() as HTMLElement;
+  const range = document.createRange();
+  range.setStart(element.firstChild!, 0);
+  range.setEnd(element.firstChild!, "إصلاح".length);
+  const word = range.getBoundingClientRect();
+  const box = element.getBoundingClientRect();
+  expect(word.left).toBeGreaterThanOrEqual(box.left - 0.5);
+  expect(word.right).toBeLessThanOrEqual(box.right + 0.5);
 });

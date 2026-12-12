@@ -22,6 +22,7 @@ import { useProjectPin } from "~/hooks/useProjectGroupUpdate";
 import { useClientSettings } from "~/hooks/useSettings";
 import { shortcutLabelForCommand } from "~/keybindings";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
+import { textDirection } from "~/textDirection";
 import { useUiStateStore } from "~/uiStateStore";
 import { ProjectRowActions } from "../ProjectComboboxRow";
 import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
@@ -426,7 +427,9 @@ export function SidebarProjectScopeMenu({
                     className="size-4 shrink-0"
                     defer
                   />
-                  <span className="min-w-0 truncate text-sm">{label}</span>
+                  <span className="min-w-0 truncate text-sm" dir={textDirection(label)}>
+                    {label}
+                  </span>
                   {showProjectEnvironments ? (
                     <ProjectEnvironmentBadge
                       group={project}

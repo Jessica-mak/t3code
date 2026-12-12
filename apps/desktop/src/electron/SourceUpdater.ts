@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Runs the custom build's local install.py and the detached helper that swaps the app.
+// oxlint-disable effecttsgo/node-builtin-import -- Runs the custom build's local install.py and the detached helper that swaps the app.
 /**
  * Updates T3 Code Custom from source in place of electron-updater, so the update UI keeps working:
  * nv-dev-tools' custom-t3/install.py checks upstream and the fork, merges and builds, then swaps

@@ -2,7 +2,9 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { vi } from "vite-plus/test";
 
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- SourceUpdater imports Electron at module load.
 vi.mock("electron", () => ({ app: { getVersion: () => "0.0.0", quit: () => undefined } }));
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- see above.
 vi.mock("electron-updater", () => ({
   autoUpdater: {},
   AppImageUpdater: function AppImageUpdater() {},
@@ -70,7 +72,7 @@ describe("SourceUpdater", () => {
       Effect.gen(function* () {
         const h = harness({ scripts: { check: { messages: [offer] } } });
         yield* h.listen;
-        yield* h.updater.checkForUpdates;
+        yield* h.updater.checkForUpdates(false);
         assert.deepStrictEqual(
           h.events.map((event) => event.name),
           ["checking-for-update", "update-available"],
@@ -92,7 +94,7 @@ describe("SourceUpdater", () => {
           scripts: { check: { messages: [offer] } },
         });
         yield* h.listen;
-        yield* h.updater.checkForUpdates;
+        yield* h.updater.checkForUpdates(false);
         assert.strictEqual(h.events.at(-1)?.name, "update-not-available");
       }),
     ),
@@ -103,7 +105,7 @@ describe("SourceUpdater", () => {
       const h = harness({
         scripts: { check: { messages: [], code: 1, stderr: ["error: git fetch failed", ""] } },
       });
-      const error = yield* Effect.flip(h.updater.checkForUpdates);
+      const error = yield* Effect.flip(h.updater.checkForUpdates(false));
       assert.strictEqual(error._tag, "ElectronUpdaterCheckForUpdatesError");
       assert.include(String((error.cause as Error).message), "git fetch failed");
     }),
@@ -124,7 +126,7 @@ describe("SourceUpdater", () => {
           },
         });
         yield* h.listen;
-        yield* h.updater.checkForUpdates;
+        yield* h.updater.checkForUpdates(false);
         yield* h.updater.downloadUpdate;
         assert.deepStrictEqual(
           h.events.slice(2).map((event) => event.name),

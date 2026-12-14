@@ -163,10 +163,12 @@ export function makeSourceUpdater(
     setDisableDifferentialDownload: Effect.fn("SourceUpdater.setDisableDifferentialDownload")(
       function* () {},
     ),
-    checkForUpdates: Effect.tryPromise({
-      try: check,
-      catch: (cause) =>
-        new ElectronUpdater.ElectronUpdaterCheckForUpdatesError({ channel: null, cause }),
+    checkForUpdates: Effect.fn("SourceUpdater.checkForUpdates")(function () {
+      return Effect.tryPromise({
+        try: check,
+        catch: (cause) =>
+          new ElectronUpdater.ElectronUpdaterCheckForUpdatesError({ channel: null, cause }),
+      });
     }),
     downloadUpdate: Effect.tryPromise({
       try: () => {

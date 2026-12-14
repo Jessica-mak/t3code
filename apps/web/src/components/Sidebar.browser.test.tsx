@@ -129,55 +129,6 @@ function PaletteProjectOrder() {
   );
 }
 
-it("reorders projects by dragging a folder header in the thread list", async () => {
-  using stack = new DisposableStack();
-  const style = document.createElement("style");
-  style.textContent = appCss;
-  document.head.append(style);
-  stack.defer(() => style.remove());
-  const previousSettings = getClientSettings();
-  stack.defer(() => __setClientSettingsForTests(previousSettings));
-  const { projectOrder, sidebarProjectScopeKeys } = useUiStateStore.getState();
-  stack.defer(() => useUiStateStore.setState({ projectOrder, sidebarProjectScopeKeys }));
-  useUiStateStore.setState({ projectOrder: [], sidebarProjectScopeKeys: [] });
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    boringSidebarEnabled: true,
-    sidebarProjectSortOrder: "created_at",
-  });
-  const projects = [project("alpha"), project("beta")];
-  vi.mocked(useProjects).mockReturnValue(projects);
-  vi.mocked(useQuietThreadShells).mockReturnValue(
-    projects.map((entry, index) => threadShell(entry.id, index)),
-  );
-  await using screen = await render(
-    <SidebarProvider>
-      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-    </SidebarProvider>,
-  );
-
-  const folderLabels = () =>
-    screen
-      .getByTestId("sidebar-project-folder")
-      .getByText(/^(alpha|beta)$/)
-      .elements()
-      .map((label) => label.textContent);
-  const alpha = screen.getByRole("button", { name: "alpha", exact: true });
-  const beta = screen.getByRole("button", { name: "beta", exact: true });
-  await expect.element(alpha).toBeVisible();
-  expect(folderLabels()).toEqual(["alpha", "beta"]);
-  await userEvent.hover(alpha);
-  await commands.pointerDown();
-  try {
-    await userEvent.hover(beta);
-    await expect.element(beta).toHaveAttribute("data-project-drop-position", "after");
-  } finally {
-    await commands.pointerUp();
-  }
-  await vi.waitFor(() => expect(folderLabels()).toEqual(["beta", "alpha"]));
-  expect(getClientSettings().sidebarProjectSortOrder).toBe("manual");
-});
-
 it("reorders projects across sidebar views and filters them without closing the picker", async () => {
   using stack = new DisposableStack();
   const style = document.createElement("style");
@@ -1162,6 +1113,62 @@ describe("sidebar settled pagination", () => {
     await act(() => (retryButton.element() as HTMLButtonElement).click());
     await expect.element(moreButton).toBeInTheDocument();
     expect(settledRows()).toBe(35);
+  });
+
+  // regression: #55393 one offline environment's failed page blocked revealing rows other environments already loaded
+  it("reveals loaded rows while another environment's page has failed", async () => {
+    const originalShelf = vi.mocked(shelfHooks.useOlderSettledShelf).getMockImplementation()!;
+    using _shelf = vi.spyOn(shelfHooks, "useOlderSettledShelf").mockImplementation((input) => ({
+      ...originalShelf(input),
+      isListed: () => true,
+      failed: true,
+      retry: () => {},
+    }));
+    const activeProject = project("active");
+    const threads = Array.from({ length: 70 }, (_, index) =>
+      makeThreadFixture({
+        environmentId: activeProject.environmentId,
+        projectId: activeProject.id,
+        id: ThreadId.make(`settled-${String(index).padStart(2, "0")}`),
+        title: `Settled thread ${index}`,
+        settledOverride: "settled",
+        settledAt: "2026-01-01T00:00:00.000Z",
+      }),
+    );
+    vi.mocked(useProjects).mockReturnValue([activeProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [
+          activeProject.environmentId,
+          {
+            scratchWorkspaceRoot: null,
+            shellThreadFamilies: false,
+          } as unknown as EnvironmentServerConfig,
+        ],
+      ]),
+    );
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    const shelf = screen.container.querySelector<HTMLElement>(
+      '[data-sidebar-row="shelf:settled"]',
+    )!;
+    if (shelf.getAttribute("aria-expanded") === "false") await act(() => shelf.click());
+    const settledRows = () =>
+      screen.container.querySelectorAll(
+        '[data-sidebar-parent="shelf:settled"][data-sidebar-row]:not([data-sidebar-row="settled:more"])',
+      ).length;
+    const more = () =>
+      screen.container.querySelector<HTMLButtonElement>('[data-sidebar-row="settled:more"]')!;
+    await expect.poll(() => more()).not.toBeNull();
+    expect(settledRows()).toBe(10);
+
+    await act(() => more().click());
+
+    await expect.poll(settledRows).toBe(35);
   });
 });
 

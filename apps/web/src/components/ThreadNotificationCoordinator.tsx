@@ -573,6 +573,7 @@ export function startThreadNotifications(
           archived: state.thread.archivedAt !== null,
           quiet:
             state.raw.latestRunStopRequested === true ||
+            state.raw.latestRunQuiet === true ||
             !inProjectScope(environmentId, state.thread),
           snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
         },

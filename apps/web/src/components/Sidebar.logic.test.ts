@@ -1117,17 +1117,9 @@ describe("resolveScopedNewThreadProjectRef", () => {
 
 describe("planSidebarProjectDrop", () => {
   const groups = [
-    {
-      projectKey: "pinned",
-      pinned: true,
-      memberProjects: [{ physicalProjectKey: "pinned-local" }],
-    },
-    { projectKey: "one", pinned: false, memberProjects: [{ physicalProjectKey: "one-local" }] },
-    {
-      projectKey: "two",
-      pinned: false,
-      memberProjects: [{ physicalProjectKey: "two-local" }, { physicalProjectKey: "two-remote" }],
-    },
+    { projectKey: "pinned", pinned: true },
+    { projectKey: "one", pinned: false },
+    { projectKey: "two", pinned: false },
   ];
 
   it.each([
@@ -1136,27 +1128,11 @@ describe("planSidebarProjectDrop", () => {
     ["pinned", "one"],
     ["one", "missing"],
   ])("rejects dropping %s on %s", (dragged, target) => {
-    expect(planSidebarProjectDrop(groups, dragged, target, [])).toBeNull();
+    expect(planSidebarProjectDrop(groups, dragged, target)).toBeNull();
   });
 
-  it.each([
-    { dragged: "one", target: "two", draggedIds: ["one-local"], targetIds: ["two-remote"] },
-    {
-      dragged: "two",
-      target: "one",
-      draggedIds: ["two-local", "two-remote"],
-      targetIds: ["one-local"],
-    },
-  ])(
-    "moves $dragged past every member of $target",
-    ({ dragged, target, draggedIds, targetIds }) => {
-      expect(
-        planSidebarProjectDrop(groups, dragged, target, ["two-local", "disconnected"]),
-      ).toEqual({
-        currentOrder: ["pinned-local", "one-local", "two-local", "two-remote", "disconnected"],
-        draggedIds,
-        targetIds,
-      });
-    },
-  );
+  it("moves a project to its target's place", () => {
+    expect(planSidebarProjectDrop(groups, "one", "two")).toEqual({ from: 1, to: 2 });
+    expect(planSidebarProjectDrop(groups, "two", "one")).toEqual({ from: 2, to: 1 });
+  });
 });

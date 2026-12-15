@@ -1,5 +1,5 @@
-import { msg } from "gt-react";
-import { m } from "../i18n/messages";
+import { getMessages, msg, mSource } from "gt-react";
+import type { MessageResolver } from "../i18n/messages";
 import {
   type EnvironmentThreadShell,
   type PendingSubagentRequest,
@@ -214,6 +214,7 @@ export function startThreadNotifications(
     environmentId: EnvironmentId,
     state: NotificationState,
     event: ThreadNotificationKind | PullRequestAlert,
+    m: MessageResolver,
     pullRequestKey?: string,
   ) => {
     const { thread, status } = state;
@@ -412,7 +413,10 @@ export function startThreadNotifications(
           if (!result) return;
           observed.qaAfter = result.createdAt;
           const destination = eligiblePullRequestTarget(key, Date.now());
-          if (destination) present(destination.environmentId, destination.state, result.alert, key);
+          if (!destination) return;
+          void getMessages().then((m) =>
+            present(destination.environmentId, destination.state, result.alert, m, key),
+          );
         },
         () => undefined,
       )
@@ -450,8 +454,11 @@ export function startThreadNotifications(
       observed.snapshot = snapshot;
       const target = baseline ? undefined : eligiblePullRequestTarget(key, now);
       if (target) {
-        for (const alert of pullRequestAlerts(previous, snapshot)) {
-          present(target.environmentId, target.state, alert, key);
+        const alerts = pullRequestAlerts(previous, snapshot);
+        if (alerts.length > 0) {
+          void getMessages().then((m) => {
+            for (const alert of alerts) present(target.environmentId, target.state, alert, m, key);
+          });
         }
       }
       if (
@@ -513,6 +520,7 @@ export function startThreadNotifications(
       if (status === "ready" && thread.latestRun?.status === "failed") status = "failed";
       const needsAttention =
         status === "input" ||
+        status === "action" ||
         status === "request" ||
         status === "approval" ||
         status === "failed" ||
@@ -589,7 +597,14 @@ export function startThreadNotifications(
       unsubscribe: () => {},
       gate: createThreadNotificationGate<ThreadId>((threadId, kind) => {
         const state = entry.previous.get(threadId);
-        if (state) present(environmentId, state, kind);
+        if (!state) return;
+        void getMessages().then((m) => {
+          if (watched.get(environmentId) !== entry) return;
+          const current = entry.previous.get(threadId);
+          if (current && visitedAtMs(current.thread) <= visitedAtMs(state.thread)) {
+            present(environmentId, state, kind, m);
+          }
+        });
       }),
     };
     watched.set(environmentId, entry);
@@ -705,13 +720,16 @@ export function startThreadNotifications(
 
   const syncProjectScope = () => {
     const settings = selectProjectGroupingSettings(getClientSettings());
-    const groups = buildSidebarProjectSnapshots({
-      projects: registry.get(environmentProjects.projectsAtom),
-      settings,
-      groupScratchProjects: true,
-      primaryEnvironmentId: registry.get(primaryEnvironmentIdAtom),
-      resolveEnvironmentLabel: () => null,
-    });
+    const groups = buildSidebarProjectSnapshots(
+      {
+        projects: registry.get(environmentProjects.projectsAtom),
+        settings,
+        groupScratchProjects: true,
+        primaryEnvironmentId: registry.get(primaryEnvironmentIdAtom),
+        resolveEnvironmentLabel: () => null,
+      },
+      mSource,
+    );
     const scope = resolveSidebarProjectScope({
       groups,
       keys: useUiStateStore.getState().sidebarProjectScopeKeys,

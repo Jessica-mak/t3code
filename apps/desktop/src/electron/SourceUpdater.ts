@@ -180,6 +180,7 @@ export function makeSourceUpdater(
       catch: (cause) =>
         new ElectronUpdater.ElectronUpdaterDownloadUpdateError({ channel: null, cause }),
     }),
+    prepareInstall: Effect.void,
     quitAndInstall: Effect.fn("SourceUpdater.quitAndInstall")(function* ({
       isSilent,
       isForceRunAfter,

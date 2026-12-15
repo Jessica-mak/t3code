@@ -27,7 +27,7 @@ export function isProseFence(language: string, code: string): boolean {
 }
 
 const FENCE_TITLE_ATTR_REGEX =
-  /(?:^|\s)(?:title|file(?:name)?)=(?:"([^"]+)"|'([^']+)'|([^\s"']\S*))/i;
+  /(?:^|\s)(?:title|file(?:name)?)=(?:"(?!\s*")([^"]+)"|'(?!\s*')([^']+)'|([^\s"']\S*))/i;
 const FENCE_FILENAME_TOKEN_REGEX = /^[\w@][\w@./-]*\.[A-Za-z0-9]+$/;
 
 export function extractFenceTitle(meta: string | undefined): string | null {

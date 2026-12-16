@@ -477,9 +477,16 @@ export type OrchestratorV2Error = typeof OrchestratorV2Error.Type;
 type RunInterruptCommand = Extract<OrchestrationV2Command, { readonly type: "run.interrupt" }> & {
   readonly allowAlreadySettled?: true;
 };
+type MessageDispatchCommand = Extract<OrchestrationV2Command, { type: "message.dispatch" }> & {
+  readonly sleepContinuationOfRunId?: RunId;
+};
 type DispatchCommand =
-  | Exclude<OrchestrationV2ServerCommand, { readonly type: "run.interrupt" }>
+  | Exclude<OrchestrationV2ServerCommand, { readonly type: "run.interrupt" | "message.dispatch" }>
+  | MessageDispatchCommand
   | RunInterruptCommand;
+
+const SLEEP_CONTINUATION_PREFIX = "message:sleep-continuation:";
+const MAX_SLEEP_CONTINUATIONS = 3;
 
 export interface OrchestratorV2DispatchResult {
   readonly sequence: number;
@@ -8167,8 +8174,64 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
   });
 
+  const canContinueAfterSleep = Effect.fn("Orchestrator.canContinueAfterSleep")(function* (
+    { thread, runs, messages }: OrchestrationV2ThreadProjection,
+    sourceId: RunId,
+  ) {
+    const source = latestExecutedRun(runs);
+    if (
+      source?.id !== sourceId ||
+      source.status !== "failed" ||
+      thread.archivedAt !== null ||
+      thread.deletedAt !== null ||
+      thread.settledOverride === "settled" ||
+      thread.providerInstanceId !== source.providerInstanceId ||
+      thread.handoff?.state === "pending" ||
+      (yield* projectionStore.hasRunInterruptRequest(thread.id, sourceId))
+    )
+      return false;
+
+    const queued = new Set(runs.filter((run) => run.status === "queued").map((run) => run.id));
+    const userInput = (message: OrchestrationV2ConversationMessage) =>
+      message.createdBy === "user" && message.scheduledTaskId === undefined;
+    if (
+      messages.some(
+        (message) => message.runId !== null && queued.has(message.runId) && userInput(message),
+      )
+    )
+      return false;
+
+    // Automated wakes do not reset the limit. Older prompts (including user steers) are
+    // outside the command projection, so read them only once we reach the limit.
+    const continuations = runs.filter((run) =>
+      run.userMessageId.startsWith(SLEEP_CONTINUATION_PREFIX),
+    );
+    if (continuations.length < MAX_SLEEP_CONTINUATIONS) return true;
+    // A closed lid dark-wakes every few minutes; a continuation lost before Claude replied
+    // spent nothing, so only answered ones count toward the limit.
+    const { turnItems } = yield* projectionStore.getThreadRecords(thread.id, ["turnItems"], {
+      turnItemTypes: [
+        "assistant_message",
+        "reasoning",
+        "command_execution",
+        "file_change",
+        "dynamic_tool",
+        "subagent",
+      ],
+      turnItemRunIds: continuations.map((run) => run.id),
+    });
+    const answered = new Set(turnItems.map((item) => item.runId));
+    const oldest = continuations.filter((run) => answered.has(run.id)).at(-MAX_SLEEP_CONTINUATIONS);
+    if (oldest === undefined) return true;
+    const recent = yield* projectionStore.getThreadRecords(thread.id, ["messages"], {
+      messageRoles: ["user"],
+      messageRunIds: runs.filter((run) => run.ordinal >= oldest.ordinal).map((run) => run.id),
+    });
+    return recent.messages.some(userInput);
+  });
+
   const dispatchMessage = Effect.fn("Orchestrator.dispatchMessage")(function* (
-    command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
+    command: MessageDispatchCommand,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
   ) {
@@ -8202,6 +8265,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }
         : undefined,
     );
+    if (
+      command.sleepContinuationOfRunId !== undefined &&
+      !(yield* canContinueAfterSleep(projection, command.sleepContinuationOfRunId).pipe(
+        mapDispatchError(command),
+      ))
+    )
+      return;
     if (command.steerFollowUpOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.steerFollowUpOfRunId);
       if (
@@ -8417,6 +8487,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // spawned the work, which delegatedTaskRuns traces through its delivery message.
     const taskSourceRunId =
       command.restartContinuationOfRunId ??
+      command.sleepContinuationOfRunId ??
       (command.delegatedCompletion === undefined ? command.steerFollowUpOfRunId : undefined);
     const continuedTaskId = projection.runs.find((run) =>
       taskSourceRunId === undefined
@@ -8646,6 +8717,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // A run that continues one cut short still owes that run's result.
     const continuedRunId =
       command.restartContinuationOfRunId ??
+      command.sleepContinuationOfRunId ??
       command.usageLimitContinuationOfRunId ??
       command.manualContinuationOfRunId;
     const outputSchema =
@@ -18798,6 +18870,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (
       command.type === "message.dispatch" &&
       command.restartContinuationOfRunId === undefined &&
+      command.sleepContinuationOfRunId === undefined &&
       command.steerFollowUpOfRunId === undefined &&
       (command.dispatchMode.type === "start_immediately" ||
         command.dispatchMode.type === "queue_after_active" ||
@@ -18817,6 +18890,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           planned.events.length > 0 ||
           // A pending restart may already have a stop marker from another command.
           pendingRestartStop !== undefined ||
+          (command.type === "message.dispatch" && command.sleepContinuationOfRunId !== undefined) ||
           isUnobservedAcknowledgement(command) ||
           command.type === "thread.background-work.settle" ||
           // A stale visit changes no read state.
@@ -19324,6 +19398,38 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
     );
   });
+  const continueAfterSleep = Effect.fn("Orchestrator.continueAfterSleep")(function* (
+    run: OrchestrationV2Run,
+  ) {
+    const { turnItems } = yield* projectionStore.getThreadRecords(run.threadId, ["turnItems"], {
+      turnItemTypes: ["error"],
+      turnItemRunIds: [run.id],
+    });
+    if (latestRootProviderFailure(run, turnItems)?.code !== "claude_request_lost_to_sleep") return;
+    const text =
+      "The computer slept and the previous request was lost. Check the current state of anything you were waiting on, including CI, pull requests, and background commands. Continue where you left off without repeating work that already finished or is still running.";
+    yield* dispatchWithReceipt({
+      type: "message.dispatch",
+      commandId: CommandId.make(`command:sleep-continuation:${run.id}`),
+      threadId: run.threadId,
+      messageId: MessageId.make(`${SLEEP_CONTINUATION_PREFIX}${run.id}`),
+      text,
+      notification: {
+        source: { kind: "system" },
+        sourceRunId: run.id,
+        outcome: "updated",
+        summary: "Resuming after computer sleep",
+        detail: text,
+      },
+      attachments: [],
+      modelSelection: run.modelSelection,
+      dispatchMode: { type: "queue_after_active" },
+      createdBy: "agent",
+      creationSource: "server",
+      sleepContinuationOfRunId: run.id,
+    });
+  });
+
   const handleRunUpdate = Effect.fn("Orchestrator.handleRunUpdate")(
     function* (stored: OrchestrationV2StoredEvent, afterCaptureFailure = false) {
       if (stored.event.type !== "run.updated") return;
@@ -19405,6 +19511,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               Effect.logWarning("Failed to start the next queued V2 run", { threadId, cause }),
             ),
           );
+        if (run.status === "failed") {
+          yield* continueAfterSleep(run).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Failed to continue a request lost to sleep", {
+                threadId,
+                runId: run.id,
+                cause,
+              }),
+            ),
+          );
+        }
       }
       yield* parentUpdates.run(threadId, updateDelegatedParentTask(threadId, run.id));
     },

@@ -17,6 +17,85 @@ const messageText = (projection: OrchestrationV2ThreadProjection, id: string) =>
 describe("Spec: Run Execution", () => {
   const story = Story.make({ name: "run-execution" });
 
+  const lostToSleep = {
+    class: "transport_error",
+    code: "claude_request_lost_to_sleep",
+    message: "The computer slept during a Claude request.",
+  } as const;
+
+  it.effect("continues three lost requests per user input with stoppable system notices", () => {
+    const thread = Thread.ref("sleep-recovery");
+    const lost = () => Story.emit(Provider.turnFailed(thread, lostToSleep));
+    const continued = () => Story.turnStarts(thread, /computer slept/i);
+    const replied = () => Story.emit(Provider.assistantMessage(thread, "Checking CI"));
+    return story(
+      Story.runningTurn(thread, "Check CI"),
+      lost(),
+      continued(),
+      Story.projection(thread, (p) => {
+        const wake = p.messages.find((message) => message.id === p.runs[1]?.userMessageId);
+        assert.equal(wake?.createdBy, "agent");
+        assert.equal(wake?.notification?.source.kind, "system");
+      }),
+      replied(),
+      lost(),
+      continued(),
+      replied(),
+      lost(),
+      continued(),
+      replied(),
+      lost(),
+      Story.runs(thread, ["failed", "failed", "failed", "failed"]),
+      Story.when(Thread.send(thread, "Check again")),
+      Story.turnStarts(thread, /Check again/),
+      lost(),
+      continued(),
+      Story.when(Thread.stop(thread)),
+      Story.turnInterrupts(thread),
+      Story.runs(thread, ["failed", "failed", "failed", "failed", "failed", "interrupted"]),
+    );
+  });
+
+  it.effect("keeps continuing while the lid stays closed and Claude never replies", () => {
+    const thread = Thread.ref("sleep-dark-wakes");
+    const lost = () => Story.emit(Provider.turnFailed(thread, lostToSleep));
+    const continued = () => Story.turnStarts(thread, /computer slept/i);
+    return story(
+      Story.runningTurn(thread, "Check CI"),
+      lost(),
+      continued(),
+      lost(),
+      continued(),
+      lost(),
+      continued(),
+      lost(),
+      continued(),
+      Story.runs(thread, ["failed", "failed", "failed", "failed", "running"]),
+    );
+  });
+
+  it.effect("does not continue a lost request over a newer queued user message", () => {
+    const thread = Thread.ref("sleep-superseded");
+    return story(
+      Story.runningTurn(thread, "Check CI"),
+      Story.when(Thread.queue(thread, "Do something else")),
+      Story.emit(Provider.turnFailed(thread, lostToSleep)),
+      Story.runs(thread, ["failed", "queued:held"]),
+    );
+  });
+
+  it.effect("does not resume a lost request that fails while Stop is in flight", () => {
+    const thread = Thread.ref("sleep-stop");
+    return story(
+      Story.runningTurn(thread, "Check CI"),
+      Story.when(Thread.stop(thread)),
+      Story.call(Provider.interruptTurn, { threadId: thread }),
+      Story.emit(Provider.noWait(Provider.turnFailed(thread, lostToSleep))),
+      Story.succeed(Provider.interruptTurn),
+      Story.runs(thread, ["failed"]),
+    );
+  });
+
   it.effect("routes an attachment-free /compact to native compaction", () => {
     const t1 = Thread.ref("compact-native");
     return story(

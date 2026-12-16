@@ -78,6 +78,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestClock from "effect/testing/TestClock";
 
 import { attachmentRelativePath } from "../../attachmentStore.ts";
@@ -427,11 +428,6 @@ const makeClaudeHarness = Effect.fn("ClaudeAdapter.test.makeHarness")(function* 
 });
 
 type ClaudeHarness = Effect.Success<ReturnType<typeof makeClaudeHarness>>;
-
-const yieldTicks = (ticks: number): Effect.Effect<void> =>
-  Effect.gen(function* () {
-    for (let tick = 0; tick < ticks; tick++) yield* Effect.yieldNow;
-  });
 
 const makeMcpSession = (
   threadId: ThreadId,
@@ -8091,38 +8087,51 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
 
   // regression: #37708 a gateway holding a request open leaves Claude silent after "requesting"
   it.effect.each([
-    { label: "after the prompt starts", requesting: false, forkedTask: false },
-    { label: "after a request goes out", requesting: true, forkedTask: false },
-    { label: "while a skill it forked runs", requesting: false, forkedTask: true },
+    { label: "after the prompt starts", requesting: false, forkedTask: false, wakeSecond: 0 },
+    { label: "after a request goes out", requesting: true, forkedTask: false, wakeSecond: 30 },
+    { label: "across computer sleep", requesting: true, forkedTask: false, wakeSecond: 300 },
+    { label: "while a skill it forked runs", requesting: false, forkedTask: true, wakeSecond: 0 },
   ] as const)(
     "does not keep a turn silently running when Claude goes quiet $label",
-    ({ requesting, forkedTask }) =>
+    ({ requesting, forkedTask, wakeSecond }) =>
       Effect.gen(function* () {
-        const h = yield* makeClaudeHarness();
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const h = yield* makeClaudeHarness().pipe(
+          Effect.provideService(HostProcess.Platform, "darwin"),
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, {
+            ...spawner,
+            string: () => Effect.succeed(`{ sec = ${wakeSecond}, usec = 0 }`),
+          }),
+        );
         yield* h.startTurn("start again");
         const promptUuid = h.claude.promptUuid(0);
         yield* h.claude.emitAndWait(F.commandLifecycle(promptUuid, "queued"));
         yield* h.claude.emitAndWait(F.commandLifecycle(promptUuid, "started"));
-        if (requesting) yield* h.claude.emitAndWait(F.status("requesting"));
+        if (requesting) {
+          // A wake before this request must not count, even if the prompt already started.
+          yield* TestClock.adjust("1 minute");
+          yield* h.claude.emitAndWait(F.status("requesting"));
+        }
         if (forkedTask) {
           yield* h.claude.emitAndWait(
             F.taskStarted({ taskId: "forked-skill-task", description: "Forked skill" }),
           );
         }
         assert.lengthOf(h.harness.terminals(), 0);
-
         yield* TestClock.adjust("1 hour");
-        yield* yieldTicks(50);
-        const surfaced =
-          h.harness.terminals().length > 0 ||
-          h.harness
-            .eventsOf("turn_item.updated")
-            .some((e) => e.turnItem.type === "system_notice" || e.turnItem.type === "error");
         if (forkedTask) {
           assert.lengthOf(h.harness.terminals(), 0);
-        } else {
-          assert.isTrue(surfaced);
+          return;
         }
+        const terminal = yield* h.awaitTerminal(1);
+        assert.equal(terminal.status, "failed");
+        if (terminal.status !== "failed") return;
+        assert.equal(terminal.failure.class, "transport_error");
+        assert.equal(
+          terminal.failure.code,
+          wakeSecond === 300 ? "claude_request_lost_to_sleep" : "claude_request_unanswered",
+        );
+        assert.isFalse(terminal.failure.retryable);
       }).pipe(Effect.provide(layerAdapterTest)),
   );
 

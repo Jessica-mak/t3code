@@ -8166,12 +8166,38 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           },
         );
 
+        const sleptDuringRequest = Effect.fn("ClaudeAdapter.sleptDuringRequest")(function* (
+          since: DateTime.Utc,
+          startedNanos: bigint,
+        ) {
+          const start = DateTime.toEpochMillis(since);
+          const end = yield* Clock.currentTimeMillis;
+          if (hostPlatform === "darwin") {
+            // Recent libuv uses mach_continuous_time, which advances through sleep. Query the
+            // kernel only when the watchdog fires, never on the normal request path.
+            const output = yield* spawner
+              .string(ChildProcess.make("/usr/sbin/sysctl", ["-n", "kern.waketime"]))
+              .pipe(
+                Effect.timeout("2 seconds"),
+                Effect.orElseSucceed(() => ""),
+              );
+            const match = /sec\s*=\s*(\d+),\s*usec\s*=\s*(\d+)/.exec(output);
+            if (!match) return false;
+            const wokeAt = Number(match[1]) * 1000 + Number(match[2]) / 1000;
+            return start < wokeAt && wokeAt <= end;
+          }
+          const elapsedMs = Number((yield* Clock.monotonicTimeNanos) - startedNanos) / 1_000_000;
+          return end - start - elapsedMs > 30_000;
+        });
+
         // Partial messages are on, so a started prompt or a sent request streams within seconds.
         // A gateway can hold the request open without ever letting the CLI time out and retry.
         const failUnansweredRequest = Effect.fn("ClaudeAdapter.failUnansweredRequest")(function* (
           context: ActiveClaudeTurnContext,
           since: DateTime.Utc,
+          startedNanos: bigint,
         ) {
+          const slept = yield* sleptDuringRequest(since, startedNanos);
           const isUnanswered = Effect.map(
             Ref.get(activeTurn),
             (active) => active === context && context.unansweredRequestSince === since,
@@ -8181,8 +8207,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             context,
             makeProviderFailure({
               class: "transport_error",
-              code: "claude_request_unanswered",
-              message: `Claude sent nothing for ${PROVIDER_RETRY_BUDGET_MS / 60_000} minutes. The API or a gateway in front of it is not responding.`,
+              code: slept ? "claude_request_lost_to_sleep" : "claude_request_unanswered",
+              message: slept
+                ? "The computer slept and Claude’s request was lost."
+                : `Claude sent nothing for ${PROVIDER_RETRY_BUDGET_MS / 60_000} minutes. The API or a gateway in front of it is not responding.`,
               retryable: false,
             }),
             // Once the stop is sent, a frame clearing the silence must not skip forced settlement.
@@ -13058,12 +13086,15 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               // The first request can take seconds after startup. Show normal turn activity while it runs.
               if (reportedStartupPhase !== undefined) yield* reportStartupPhase(undefined);
               const since = yield* DateTime.now;
+              const startedNanos = yield* Clock.monotonicTimeNanos;
               context.unansweredRequestSince = since;
               const previousWatch = context.unansweredRequestWatch;
               // Only the wait is interruptible: a fired failure runs on its own fiber.
               context.unansweredRequestWatch = yield* Effect.sleep(PROVIDER_RETRY_BUDGET_MS).pipe(
                 Effect.andThen(
-                  failUnansweredRequest(context, since).pipe(Effect.forkIn(sessionScope)),
+                  failUnansweredRequest(context, since, startedNanos).pipe(
+                    Effect.forkIn(sessionScope),
+                  ),
                 ),
                 Effect.forkIn(sessionScope),
               );

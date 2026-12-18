@@ -1022,6 +1022,7 @@ describe("sidebar folders in projects", () => {
       expect.not.arrayContaining([expect.objectContaining({ label: "Move to folder" })]),
       expect.anything(),
       expect.anything(),
+      { minWidth: 176 },
     );
 
     await act(() =>

@@ -1,4 +1,4 @@
-import type { PullRequestState } from "@t3tools/contracts";
+import type { PullRequestState } from "@t3tools/contracts/pullRequest";
 import { create } from "zustand";
 
 import { observePullRequestMerge } from "./prMergedClip.logic";

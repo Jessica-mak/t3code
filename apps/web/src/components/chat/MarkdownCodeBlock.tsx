@@ -76,7 +76,7 @@ export function MarkdownCodeBlockFrame({
     <Wrapper
       dir="ltr"
       className={cn(
-        "chat-markdown-codeblock my-[0.65rem] text-start overflow-hidden rounded-lg border border-border/70",
+        "chat-markdown-codeblock my-[0.65rem] text-start overflow-clip rounded-lg border border-border/70",
         prose
           ? "relative isolate"
           : "bg-secondary leading-snug dark:border-transparent dark:bg-input/32",
@@ -258,7 +258,12 @@ export function MarkdownCodeBlock({
       theme={theme}
       wrapped={canWrap && wrapped}
       prose={prose}
-      headerProps={THREAD_FIND_IGNORE_PROPS}
+      headerProps={{
+        ...THREAD_FIND_IGNORE_PROPS,
+        className: canToggleWrap
+          ? "sticky top-0 z-10 bg-code in-[.messages-timeline-scroll.topbar-scroll-fade]:top-(--workspace-titlebar-scroll-fade-height)"
+          : undefined,
+      }}
       actions={
         <span
           className="flex items-center gap-0.5"

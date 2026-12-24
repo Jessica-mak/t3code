@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { createStore } from "zustand";
 import { isElectron } from "../../env";
 import type { ThreadPanelPresentation } from "../../rightPanelLayout";

@@ -1,4 +1,4 @@
-import type { ContextMenuSource } from "@t3tools/contracts";
+import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import { ChevronDownIcon, FolderIcon, FolderOpenIcon } from "lucide-react";
 import { memo } from "react";
 

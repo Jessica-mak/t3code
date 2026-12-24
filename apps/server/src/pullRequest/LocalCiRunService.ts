@@ -1,6 +1,6 @@
 // Finds a `cd:local` run (nv-fabric's full local CI/CD) in progress from the process table, and
 // ties it to a pull request by the git branch or commit checked out where it runs.
-import type { LocalCiRun, LocalCiRunInput } from "@t3tools/contracts";
+import type { LocalCiRun, LocalCiRunInput } from "@t3tools/contracts/localCiRun";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

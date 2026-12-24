@@ -1,10 +1,7 @@
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  PullRequestDeployment,
-  PullRequestDetail,
-  PullRequestRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestDetail, PullRequestRef } from "@t3tools/contracts/pullRequest";
+import type { PullRequestDeployment } from "@t3tools/contracts/pullRequestDeployment";
 import { plural, useGT } from "gt-react";
 import { ArrowUpRightIcon, GitBranchIcon, RocketIcon, ScanSearchIcon } from "lucide-react";
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";

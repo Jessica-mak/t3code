@@ -1,4 +1,7 @@
-import type { ThreadPullRequestKey, ThreadPullRequestSnapshot } from "@t3tools/contracts";
+import type {
+  ThreadPullRequestKey,
+  ThreadPullRequestSnapshot,
+} from "@t3tools/contracts/threadPullRequest";
 import { latestQaResults, type QaComment } from "./chat/prHappy.logic";
 
 export type PullRequestAlert =

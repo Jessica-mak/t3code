@@ -2,7 +2,10 @@
 // with the `gh` CLI. A deploy started by hand (a stacked PR's, or one into a branch the PR
 // environment workflow hands over) is recorded under the branch that ran it, not the PR's, so the
 // PR's own "PR environment" status comment and the run it links to say how far that one has got.
-import type { PullRequestDeployment, PullRequestDeploymentInput } from "@t3tools/contracts";
+import type {
+  PullRequestDeployment,
+  PullRequestDeploymentInput,
+} from "@t3tools/contracts/pullRequestDeployment";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

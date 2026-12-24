@@ -4,7 +4,7 @@ import type {
   PullRequestBaseStatus,
   PullRequestBaseStatusInput,
   PullRequestStackLink,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pullRequestBase";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

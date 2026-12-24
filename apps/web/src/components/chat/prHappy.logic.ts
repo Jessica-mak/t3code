@@ -2,9 +2,9 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type {
   PullRequestCheck,
   PullRequestComment,
-  PullRequestDeployment,
   PullRequestState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pullRequest";
+import type { PullRequestDeployment } from "@t3tools/contracts/pullRequestDeployment";
 
 /** The GitHub account the Conductor review bot posts as. */
 const CONDUCTOR_BOT_LOGIN = "nv-amd";

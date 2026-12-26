@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   issuesSupported: false,
   isDraft: false,
   pullRequestState: "open" as PullRequestState,
+  unresolvedThreadsBlockMerge: false,
   headSha: "shown-head",
   status: "success" as PullRequestCheck["status"],
   extraStatus: null as PullRequestCheck["status"] | null,
@@ -65,6 +66,7 @@ const queryData = () => ({
   title: state.title,
   state: state.pullRequestState,
   isDraft: state.isDraft,
+  unresolvedThreadsBlockMerge: state.unresolvedThreadsBlockMerge,
   headSha: state.headSha,
   mergeability: "mergeable",
   headBranch: "feature",
@@ -225,6 +227,29 @@ it("merges with the last selected merge method", async () => {
   );
 });
 
+it("names the unresolved threads that block a merge instead of asking to confirm it", async () => {
+  await using screen = await setup();
+  state.unresolvedThreadsBlockMerge = true;
+  await act(async () => {
+    await screen.rerender(
+      <ThreadDetailsPrRow
+        environmentId={EnvironmentId.make("environment")}
+        pr={null}
+        number={1}
+        status={null}
+        project={repositoryProject}
+        label="Test PR"
+        onOpen={vi.fn()}
+      />,
+    );
+  });
+  await expect
+    .element(screen.getByRole("button", { name: "Merge" }))
+    .toHaveAccessibleDescription("Resolve all threads before merging");
+  await clickButton(screen.container, "Merge");
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+});
+
 async function setup() {
   state.pullRequestState = "open";
   state.perform.mockReset().mockResolvedValue({ _tag: "Success", value: undefined });
@@ -241,6 +266,7 @@ async function setup() {
   state.title = "Test PR";
   state.headSha = "shown-head";
   state.isDraft = false;
+  state.unresolvedThreadsBlockMerge = false;
   state.status = "success";
   state.extraStatus = null;
   state.mergeMethods = ["merge"];

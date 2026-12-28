@@ -136,8 +136,14 @@ export function mergeTabRecord<V>(
 
 type RecordFields = Record<string, Record<string, unknown> | boolean>;
 
+const keyedRecord = (value: RecordFields[string] | undefined) =>
+  typeof value === "object" ? value : undefined;
+
 /** Local storage for a store of keyed records that keeps the entries other tabs saved. */
-export function createTabMergedStorage(): PersistStorage<RecordFields> & {
+export function createTabMergedStorage(options?: {
+  /** Each companion entry is saved from the same tab as the source entry it describes. */
+  readonly pairedFields?: ReadonlyArray<readonly [sourceField: string, companionField: string]>;
+}): PersistStorage<RecordFields> & {
   /** Also drops an entry that only another tab saved, with the next write. */
   forget: (key: string) => void;
 } {
@@ -148,6 +154,8 @@ export function createTabMergedStorage(): PersistStorage<RecordFields> & {
   /** This tab's own state as of its last read or write; entries it still matches were not edited here. */
   let baseline: StorageValue<RecordFields> | null = null;
   let lastWrite: { text: string; value: StorageValue<RecordFields> } | null = null;
+  /** Stored text without entries from other tabs. While it is still stored there is nothing to merge. */
+  let ownText: string | null = null;
   const forgotten = new Set<string>();
 
   const readStored = (text: unknown) => {
@@ -162,43 +170,72 @@ export function createTabMergedStorage(): PersistStorage<RecordFields> & {
   return {
     getItem: (name) => {
       baseline = null;
+      ownText = null;
       let text: unknown = null;
       try {
         text = storage().getItem(name);
       } catch {}
-      return (baseline = parse(text));
+      baseline = parse(text);
+      if (typeof text === "string") ownText = text;
+      return baseline;
     },
     setItem: (name, value) => {
-      if (forgotten.size === 0 && baseline && Equal.equals(baseline, value)) return;
       try {
         // A failed read or write leaves the baseline alone, so the next change saves this one too.
-        const stored = readStored(storage().getItem(name));
+        const storedText = storage().getItem(name);
+        const own = storedText === ownText;
+        if (!own && forgotten.size === 0 && baseline && Equal.equals(baseline, value)) return;
+        const stored = own ? null : readStored(storedText);
+        const merges = stored?.version === value.version;
         const state: RecordFields = { ...value.state };
-        if (stored && stored.version === value.version) {
+        if (stored && merges) {
           for (const [field, local] of Object.entries(value.state)) {
             // A plain value (not a keyed record) keeps this tab's copy.
             if (typeof local !== "object") continue;
-            const record = (value: RecordFields[string] | undefined) =>
-              typeof value === "object" ? value : undefined;
             const merged = mergeTabRecord(
-              record(stored.state[field]),
+              keyedRecord(stored.state[field]),
               local,
-              record(baseline?.state[field]) ?? {},
+              keyedRecord(baseline?.state[field]) ?? {},
             );
-            for (const key of forgotten) delete merged[key];
+            for (const key of forgotten) {
+              if (!(key in local)) delete merged[key];
+            }
             state[field] = merged;
+          }
+          for (const [sourceField, companionField] of options?.pairedFields ?? []) {
+            const local = keyedRecord(value.state[sourceField]) ?? {};
+            const previous = keyedRecord(baseline?.state[sourceField]) ?? {};
+            const companion = keyedRecord(state[companionField]) ?? {};
+            state[companionField] = companion;
+            for (const key of new Set([
+              ...Object.keys(keyedRecord(state[sourceField]) ?? {}),
+              ...Object.keys(previous),
+            ])) {
+              const changed = !Equal.equals(local[key], previous[key]);
+              const paired = keyedRecord((changed ? value : stored).state[companionField])?.[key];
+              if (companion[key] === paired) continue;
+              if (
+                !changed &&
+                Equal.equals(local[key], keyedRecord(stored.state[sourceField])?.[key])
+              )
+                continue;
+              if (paired === undefined) delete companion[key];
+              else companion[key] = paired;
+            }
           }
         }
         const merged = { ...value, state };
         const text = JSON.stringify(merged);
-        storage().setItem(name, text);
+        if (text !== storedText) storage().setItem(name, text);
         lastWrite = { text, value: merged };
+        ownText = merges ? null : text;
         baseline = value;
         forgotten.clear();
       } catch {}
     },
     removeItem: (name) => {
       baseline = null;
+      ownText = null;
       try {
         storage().removeItem(name);
       } catch {}

@@ -1175,6 +1175,8 @@ describe("sidebar folders in projects", () => {
     });
     const show = vi.fn().mockResolvedValue(null).mockResolvedValueOnce("new-folder");
     vi.mocked(readLocalApi).mockReturnValue({ contextMenu: { show } } as unknown as LocalApi);
+    // The module is only spied on, so later tests need the real context menu back.
+    stack.defer(() => vi.mocked(readLocalApi).mockReset());
     await using screen = await render(
       <SidebarProvider>
         <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />

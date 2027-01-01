@@ -38,6 +38,7 @@ beforeEach(() => {
   audio.currentTime = 0;
   audio.started = 0;
   vi.stubGlobal("AudioContext", FakeAudioContext);
+  vi.stubGlobal("OfflineAudioContext", FakeAudioContext);
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(0) })),

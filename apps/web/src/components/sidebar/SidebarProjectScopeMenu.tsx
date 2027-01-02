@@ -25,7 +25,7 @@ import { textDirection } from "~/textDirection";
 import { useUiStateStore } from "~/uiStateStore";
 import { SidebarEnvironmentFilter } from "./SidebarEnvironmentFilter";
 import { ProjectRowActions } from "../ProjectComboboxRow";
-import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
+import { ProjectEnvironmentBadge, ProjectOfflineLabel } from "../ProjectEnvironmentBadge";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
 import { ADD_PROJECT_SCOPE_ITEM_VALUE, reduceSidebarProjectScopeMenuState } from "../Sidebar.logic";
@@ -471,6 +471,7 @@ export function SidebarProjectScopeMenu({
                   <span className="min-w-0 truncate text-sm" dir={textDirection(label)}>
                     {label}
                   </span>
+                  {project.offline ? <ProjectOfflineLabel /> : null}
                   {showProjectEnvironments ? (
                     <ProjectEnvironmentBadge
                       group={project}
